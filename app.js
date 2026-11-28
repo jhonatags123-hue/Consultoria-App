@@ -1050,7 +1050,7 @@ function renderVencimentoPlano(data) {
 
   // Barra: quanto do plano já passou (do início até o vencimento)
   let pct = null;
-  const inicioStr = String(data.data_inicio || '').split('T')[0];
+  const inicioStr = String(data.inicio_periodo_atual || data.data_inicio || '').split('T')[0];
   const pi = inicioStr.split('-');
   if (pi.length === 3 && info.data) {
     const inicio = new Date(parseInt(pi[0], 10), parseInt(pi[1], 10) - 1, parseInt(pi[2], 10));

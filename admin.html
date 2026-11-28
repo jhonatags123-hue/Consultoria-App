@@ -411,6 +411,18 @@
               </div>
 
               <div class="form-group">
+                <label for="editDataFim">🏁 Fim do plano (pagou completo):</label>
+                <input type="date" id="editDataFim">
+                <div class="fim-atalhos">
+                  <button type="button" class="btn btn-soft sm" onclick="definirFimPlano(3)">+3 meses</button>
+                  <button type="button" class="btn btn-soft sm" onclick="definirFimPlano(6)">+6 meses</button>
+                  <button type="button" class="btn btn-soft sm" onclick="definirFimPlano(12)">+12 meses</button>
+                  <button type="button" class="btn btn-soft sm" onclick="document.getElementById('editDataFim').value=''">Limpar</button>
+                </div>
+                <small style="color:var(--muted); font-size:11px;">Preenchido = o acesso vai até essa data. Vazio = mensalidade pelo "Dia Vencimento".</small>
+              </div>
+
+              <div class="form-group">
                 <label for="editStatus">Status de Pagamento:</label>
                 <select id="editStatus">
                   <option value="pago">🟢 PAGO (Ativo)</option>
