@@ -1183,8 +1183,12 @@ async function carregarAluno(code) {
     document.getElementById('editName').value = currentStudentData.clientName || '';
     document.getElementById('editStatus').value = stVal;
     document.getElementById('editIsentoCheckbox').checked = currentStudentData.isento === true;
-    document.getElementById('editPassword').value = currentStudentData.senha || '123456';
-    lastGeneratedPassword = currentStudentData.senha || '123456';
+    // A senha fica guardada criptografada: nunca mostra nem envia esse código
+    document.getElementById('editPassword').value = '';
+    document.getElementById('editPassword').placeholder = currentStudentData.senha_padrao === true
+      ? 'Senha atual: 123456 (básica). Digite para trocar'
+      : 'O aluno já trocou a senha. Digite para redefinir';
+    lastGeneratedPassword = '123456';
 
     document.getElementById('editDiaVencimento').value = currentStudentData.isento ? '' : (currentStudentData.dia_vencimento || '');
     
@@ -2182,32 +2186,47 @@ function salvarTreinoEditado() {
   salvarAlteracoes('workout');
 }
 
-function enviarCredenciaisWhatsApp() {
+async function enviarCredenciaisWhatsApp() {
   if (!currentStudentCode || !currentStudentData) return showToast("Selecione um aluno primeiro.", "error");
+
+  // Garante que o aluno consegue entrar com a senha básica antes de enviar
+  if (currentStudentData.senha_padrao !== true) {
+    if (!confirm(`Para enviar o acesso, a senha de ${currentStudentData.clientName || currentStudentCode} volta para a básica (123456). Se o aluno já tinha trocado, a senha dele deixa de valer. Continuar?`)) return;
+  }
+  const janela = window.open('', '_blank'); // abre já no clique (o navegador bloqueia se abrir depois)
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/admin/senha-padrao/${currentStudentCode}`, { method: 'POST', headers: authHeaders(), cache: 'no-cache' });
+    if (!res.ok) throw new Error();
+    currentStudentData.senha_padrao = true;
+  } catch (e) {
+    if (janela) janela.close();
+    return showToast("Não foi possível preparar a senha básica. Tente de novo.", "error");
+  }
 
   const nome = currentStudentData.clientName || currentStudentCode;
   const codigo = currentStudentCode;
-  const senha = lastGeneratedPassword || currentStudentData.senha || "123456";
   const linkApp = 'https://' + 'jhonataconsultoria.com.br/app.html?aluno=' + codigo;
 
-  const mensagem = 
+  const mensagem =
 `🏋️ *ACESSO AO APLICATIVO — JHONATA PERSONAL*
 
 Olá, *${nome}*! Seu protocolo e acesso exclusivo ao aplicativo já estão liberados.
 
 🌐 *Link de Acesso:* ${linkApp}
 👤 *Usuário:* ${codigo}
-🔑 *Senha:* ${senha}
+🔑 *Senha:* 123456
+
+🔐 Depois de entrar, troque a senha por uma sua no botão *🔑 Senha*, no topo do app.
 
 📲 *INSTALAÇÃO:*
 🍏 iPhone: ${TUTORIAL_IOS}
 🤖 Android: ${TUTORIAL_ANDROID}`;
 
-  const fone = currentStudentData.dadosAnamnese?.telefone ? currentStudentData.dadosAnamnese.telefone.replace(/\D/g, '') : '';
-  const wppDomain = 'https://' + 'wa.me/';
-  const urlWpp = fone ? `${wppDomain}55${fone}?text=${encodeURIComponent(mensagem)}` : `${wppDomain}?text=${encodeURIComponent(mensagem)}`;
-
-  window.open(urlWpp, '_blank');
+  const foneBruto = currentStudentData.dadosAnamnese?.telefone ? currentStudentData.dadosAnamnese.telefone.replace(/\D/g, '') : '';
+  const fone = foneBruto && (foneBruto.length === 10 || foneBruto.length === 11) ? '55' + foneBruto : foneBruto;
+  const urlWpp = 'https://' + 'wa.me/' + fone + '?text=' + encodeURIComponent(mensagem);
+  if (janela) janela.location.href = urlWpp; else window.open(urlWpp, '_blank');
+  showToast("Senha definida como 123456 e mensagem pronta no WhatsApp.", "success");
 }
 
 async function gerarNovaSenhaAluno() {

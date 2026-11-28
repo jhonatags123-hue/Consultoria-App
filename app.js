@@ -278,25 +278,42 @@ function compartilharIndicaoWpp() {
 async function alterarSenhaAlunoModal() {
   const novaSenha = document.getElementById('alunoNovaSenhaModal').value.trim();
   if (!novaSenha) return alert("Digite uma nova senha.");
-
-  currentData.senha = novaSenha;
+  if (novaSenha.length < 4) return alert("A senha precisa ter pelo menos 4 caracteres.");
+  if (novaSenha === '123456') return alert("Escolha uma senha diferente da senha inicial (123456).");
 
   try {
     const res = await fetch(`${BACKEND_URL}/api/aluno/salvar`, {
       method: "POST",
       headers: authHeaders(),
       cache: 'no-cache',
-      body: JSON.stringify({ codigo: loggedUserCode, payload: currentData })
+      body: JSON.stringify({ codigo: loggedUserCode, payload: { ...currentData, senha: novaSenha } })
     });
-
-    if (res.ok) {
-      alert("Senha alterada com sucesso.");
-      document.getElementById('alunoNovaSenhaModal').value = "";
-      fecharModalSenha();
-    }
+    if (!res.ok) throw new Error();
+    // A senha não fica guardada no app: só o servidor guarda (criptografada)
+    delete currentData.senha;
+    currentData.senha_padrao = false;
+    renderAvisoSenhaPadrao();
+    alert("Senha alterada com sucesso. Use a nova senha no próximo acesso.");
+    document.getElementById('alunoNovaSenhaModal').value = "";
+    fecharModalSenha();
   } catch (e) {
-    alert("Erro ao alterar senha.");
+    alert("Não foi possível alterar a senha agora. Verifique a internet e tente de novo.");
   }
+}
+
+// Aviso para trocar a senha básica (123456)
+function renderAvisoSenhaPadrao() {
+  let box = document.getElementById('avisoSenhaPadrao');
+  if (!currentData || currentData.senha_padrao !== true) { if (box) box.remove(); return; }
+  if (box) return;
+  const alvo = document.getElementById('billingInfo');
+  if (!alvo) return;
+  box = document.createElement('div');
+  box.id = 'avisoSenhaPadrao';
+  box.className = 'aviso-senha';
+  box.innerHTML = `<span>🔐 Você está usando a senha inicial <b>123456</b>. Troque por uma senha só sua.</span>
+    <button type="button" class="btn-aviso-senha" onclick="abrirModalSenha()">Trocar senha</button>`;
+  alvo.insertAdjacentElement('afterend', box);
 }
 
 function escapeHtml(str) {
@@ -1253,6 +1270,7 @@ function loadStudentData(data) {
   elNome.textContent = `Olá, ${nomeCompleto.split(/\s+/)[0]}`;
   elNome.title = nomeCompleto;
   renderVencimentoPlano(data);
+  renderAvisoSenhaPadrao();
   renderRelatorioEvolucao(data);
 
   const btnDieta = document.getElementById('btnDieta');
