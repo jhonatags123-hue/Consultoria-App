@@ -28,6 +28,15 @@ let loggedUserCode = "";
 let autoSaveTimer = null;
 let currentTreinoDayIdx = 0;
 let activeAlunoDietAbaIndex = null;
+let ultimoDiaDieta = null;
+// Se o app ficou aberto de um dia para o outro, mostra a dieta do novo dia ao voltar
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !currentData || ultimoDiaDieta === null) return;
+  if (new Date().getDay() !== ultimoDiaDieta && currentData.apenasTreino !== true) {
+    activeAlunoDietAbaIndex = null;
+    renderDietaAluno(currentData.refeicoes || currentData.dieta || []);
+  }
+});
 
 // Controles de Modo da Anamnese
 let isApenasTreinoMode = false;
@@ -2817,6 +2826,7 @@ function parseDietaAluno(rawText) {
 
     let abaNome = "DIETA BASE";
     let textContent = cleanAba;
+    let diasAba = '';
 
     if (/^(\[\s*ABA\s*\]|\[\s*CICLO\s*\])/i.test(cleanAba)) {
       const linesAba = cleanAba.split('\n');
@@ -2825,6 +2835,7 @@ function parseDietaAluno(rawText) {
       let startIdx = 1;
       if (linesAba.length > 1 && linesAba[1].toLowerCase().trim().startsWith('dias:')) {
         startIdx = 2;
+        diasAba = linesAba[1].trim();
       }
       textContent = linesAba.slice(startIdx).join('\n').trim();
     }
@@ -2906,7 +2917,12 @@ function parseDietaAluno(rawText) {
     });
 
     if (meals.length > 0) {
-      abas.push({ abaNome: abaNome || `Opção ${abaIdx + 1}`, meals: meals, fullText: cleanAba.toLowerCase() });
+      // Dias da semana desta dieta: linha "Dias:" da aba; se não tiver, os "Dias:" das refeições; por último o nome da aba
+      const diasRefeicoes = meals.map(m => m.days).filter(Boolean).join(', ');
+      const diasSet = (typeof interpretarDiasSemana === 'function')
+        ? (interpretarDiasSemana(diasAba) || interpretarDiasSemana(diasRefeicoes) || interpretarDiasSemana(abaNome))
+        : null;
+      abas.push({ abaNome: abaNome || `Opção ${abaIdx + 1}`, meals: meals, fullText: cleanAba.toLowerCase(), diasSet });
     }
   });
 
@@ -2992,18 +3008,16 @@ function renderDietaAluno(refeicoesData) {
     return;
   }
 
-  const diaHojeKey = obterDiaSemanaNormalizado();
   const nomeHojeFmt = obterNomeDiaSemanaFormatado();
-  let abaIndexHoje = -1;
-
-  abas.forEach((aba, idx) => {
-    const textoAbaNorm = (aba.fullText || (aba.abaNome + " " + JSON.stringify(aba.meals))).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (textoAbaNorm.includes(diaHojeKey)) {
-      abaIndexHoje = idx;
-    }
-  });
-
-  if (abaIndexHoje === -1) abaIndexHoje = 0;
+  const diaHoje = new Date().getDay();
+  ultimoDiaDieta = diaHoje;
+  // Escolhe a dieta cujo "Dias:" inclui hoje (não procura mais o dia no meio dos alimentos)
+  let abaIndexHoje = abas.findIndex(aba => aba.diasSet && aba.diasSet.has(diaHoje));
+  if (abaIndexHoje === -1) {
+    // Sem dia definido para hoje: usa a dieta que não tem dias marcados (base), senão a primeira
+    const semDias = abas.findIndex(aba => !aba.diasSet);
+    abaIndexHoje = semDias !== -1 ? semDias : 0;
+  }
 
   if (activeAlunoDietAbaIndex === null || activeAlunoDietAbaIndex === undefined || activeAlunoDietAbaIndex >= abas.length) {
     activeAlunoDietAbaIndex = abaIndexHoje;
@@ -3019,7 +3033,8 @@ function renderDietaAluno(refeicoesData) {
       const option = document.createElement('option');
       option.value = idx;
       const ehHoje = (idx === abaIndexHoje);
-      option.textContent = `${aba.abaNome || 'Ciclo ' + (idx + 1)} ${ehHoje ? '📌 (Hoje)' : ''}`;
+      const diasTxt = (aba.diasSet && typeof textoDiasCurto === 'function') ? ` — ${textoDiasCurto(aba.diasSet)}` : '';
+      option.textContent = `${aba.abaNome || 'Ciclo ' + (idx + 1)}${diasTxt}${ehHoje ? ' 📌 Hoje' : ''}`;
       if (idx === activeAlunoDietAbaIndex) option.selected = true;
       selectAba.appendChild(option);
     });

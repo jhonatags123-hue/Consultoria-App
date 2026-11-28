@@ -1358,6 +1358,47 @@
     };
   }
 
+  /* ---------------- DIETA: MAPA DA SEMANA ---------------- */
+  // Mostra qual dieta o aluno vai ver em cada dia (igual o app escolhe) e avisa dia sem dieta ou com duas
+  function mapaSemanaDieta() {
+    const tx = document.getElementById('dietTextarea');
+    const lista = document.getElementById('dietPreviewList');
+    if (!tx || !lista || typeof parseDietaEstruturada !== 'function' || typeof interpretarDiasSemana !== 'function') return;
+    const { abas } = parseDietaEstruturada(tx.value || '');
+    const antigo = document.getElementById('mapaSemanaDieta'); if (antigo) antigo.remove();
+    if (!abas || abas.length < 2) return; // com uma dieta só, ela vale para todos os dias
+    const comDias = abas.map(a => ({
+      nome: a.abaNome || 'Dieta',
+      dias: interpretarDiasSemana(a.abaDias) || interpretarDiasSemana((a.meals || []).map(m => m.days).filter(Boolean).join(', ')) || interpretarDiasSemana(a.abaNome)
+    }));
+    const semDias = comDias.filter(a => !a.dias);
+    const ordem = [1, 2, 3, 4, 5, 6, 0];
+    const hoje = new Date().getDay();
+    const linhas = ordem.map(d => {
+      const doDia = comDias.filter(a => a.dias && a.dias.has(d));
+      let mostra, aviso = '';
+      if (doDia.length === 1) mostra = doDia[0].nome;
+      else if (doDia.length > 1) { mostra = doDia[0].nome; aviso = `⚠️ dia em ${doDia.length} dietas (${doDia.map(a => esc(a.nome)).join(' e ')}): o app mostra a primeira`; }
+      else { mostra = semDias.length ? semDias[0].nome : comDias[0].nome; aviso = '⚠️ nenhuma dieta marcada para este dia'; }
+      return `<div class="mapa-dia${d === hoje ? ' hoje' : ''}"><b>${NOMES_DIA_CURTO[d]}${d === hoje ? ' (hoje)' : ''}</b><span>${esc(mostra)}</span>${aviso ? `<small>${aviso}</small>` : ''}</div>`;
+    }).join('');
+    const box = document.createElement('div');
+    box.id = 'mapaSemanaDieta';
+    box.className = 'mapa-semana';
+    box.innerHTML = `<div class="mapa-titulo">📅 O que o aluno vê em cada dia</div>${linhas}
+      ${semDias.length && comDias.some(a => a.dias) ? `<p class="mapa-nota">Sem "Dias:" marcado: ${semDias.map(a => esc(a.nome)).join(', ')} (usada nos dias que ficaram sem dieta).</p>` : ''}
+      <p class="mapa-nota">O app troca sozinho conforme a linha <b>Dias:</b> logo abaixo do nome de cada dieta. Ex.: <i>Dias: Segunda, Quarta e Sexta</i> ou <i>Dias: Terça a Quinta</i>.</p>`;
+    lista.insertBefore(box, lista.firstChild);
+  }
+  if (typeof window.atualizarPreviewDietaAoVivo === 'function') {
+    const previewDietaOriginal = window.atualizarPreviewDietaAoVivo;
+    window.atualizarPreviewDietaAoVivo = function (...args) {
+      const r = previewDietaOriginal.apply(this, args);
+      try { mapaSemanaDieta(); } catch (e) {}
+      return r;
+    };
+  }
+
   let primeiraCarga = true;
   const fetchAlunosOriginal = window.fetchAlunos;
   window.fetchAlunos = async function (...args) {
