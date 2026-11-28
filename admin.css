@@ -1019,3 +1019,8 @@ textarea {
 .dir-atalhos .btn { width: auto; }
 .dir-status { font-size: 11.5px; color: var(--muted); }
 .mp-campos textarea { width: 100%; background: var(--card-inner); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.5; }
+
+/* Início e fim do plano */
+.fim-atalhos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.fim-atalhos .btn { width: auto; }
+.mp-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

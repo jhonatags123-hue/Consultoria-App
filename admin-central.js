@@ -742,6 +742,15 @@
           <label for="mpForma">Forma de pagamento</label><select id="mpForma"></select>
           <label for="mpValor">Valor recebido (R$)</label><input id="mpValor" type="number" min="0" step="0.01">
           <label for="mpVendedor">Vendedor (comissão)</label><select id="mpVendedor"></select>
+          <div class="mp-datas">
+            <div><label for="mpInicio">📅 Início</label><input id="mpInicio" type="date"></div>
+            <div><label for="mpFim" id="mpFimLabel">🏁 Fim do plano</label><input id="mpFim" type="date"></div>
+          </div>
+          <div class="fim-atalhos" id="mpFimAtalhos">
+            <button type="button" class="btn btn-soft sm" data-meses="3">+3 meses</button>
+            <button type="button" class="btn btn-soft sm" data-meses="6">+6 meses</button>
+            <button type="button" class="btn btn-soft sm" data-meses="12">+12 meses</button>
+          </div>
           <label for="mpObs">Comprovante / observação</label><input id="mpObs" placeholder="Ex.: pago no Asaas / comprovante PIX">
         </div>
         <p style="font-size:11.5px; color:var(--muted); margin-top:8px;">PIX à vista e cartão parcelado liberam o período inteiro do plano. Recorrente libera mês a mês.</p>
@@ -751,8 +760,12 @@
     const fechar = () => m.classList.add('hidden');
     document.getElementById('mpFechar').onclick = fechar;
     m.addEventListener('click', (e) => { if (e.target === m) fechar(); });
-    document.getElementById('mpPlano').onchange = preencherFormasPag;
-    document.getElementById('mpForma').onchange = preencherValorPag;
+    document.getElementById('mpPlano').onchange = () => { preencherFormasPag(); preencherDatasPag(); };
+    document.getElementById('mpForma').onchange = () => { preencherValorPag(); preencherDatasPag(); };
+    document.getElementById('mpInicio').onchange = () => preencherDatasPag(true);
+    document.getElementById('mpFimAtalhos').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-meses]'); if (b) definirFimPag(parseInt(b.dataset.meses, 10));
+    });
     document.getElementById('mpConfirmar').onclick = confirmarPagamento;
   }
 
@@ -769,6 +782,20 @@
     const p = PLANOS[document.getElementById('mpPlano').value];
     const f = document.getElementById('mpForma').value;
     if (p) document.getElementById('mpValor').value = f === 'pix' ? p.pix : f === 'cartao' ? p.cartao.total : f === 'recorrente' ? p.recorrente : '';
+  }
+
+  function definirFimPag(meses) {
+    const ini = document.getElementById('mpInicio').value || new Date().toISOString().slice(0, 10);
+    const d = new Date(ini + 'T12:00:00'); d.setMonth(d.getMonth() + meses); d.setDate(d.getDate() - 1); // 01/01 + 12 meses = até 31/12
+    document.getElementById('mpFim').value = d.toISOString().slice(0, 10);
+  }
+  // Preenche início (hoje) e fim (início + duração do plano); o admin pode mudar
+  function preencherDatasPag(soFim) {
+    const p = PLANOS[document.getElementById('mpPlano').value];
+    const forma = document.getElementById('mpForma').value;
+    document.getElementById('mpFimLabel').textContent = forma === 'recorrente' ? '🏁 Fim do contrato' : '🏁 Fim do plano';
+    if (!soFim) document.getElementById('mpInicio').value = new Date().toISOString().slice(0, 10);
+    definirFimPag(p ? p.meses : 1);
   }
 
   let codigoPagamento = null;
@@ -791,6 +818,12 @@
     selV.innerHTML = '<option value="">Sem vendedor (venda sua)</option>' + vends.map(v => `<option value="${esc(v.codigo)}">${esc(v.nome)}</option>`).join('');
     selV.value = d.vendedor || '';
     document.getElementById('mpObs').value = '';
+    preencherDatasPag();
+    // Renovação de quem ainda está ativo: começa no fim do plano atual
+    if (!d.aguardando_primeiro_pagamento && d.data_expiracao && String(d.data_expiracao) > new Date().toISOString().slice(0, 10) && !String(d.data_expiracao).startsWith('2099') && d.forma_pagamento !== 'recorrente') {
+      document.getElementById('mpInicio').value = String(d.data_expiracao).slice(0, 10);
+      preencherDatasPag(true);
+    }
     document.getElementById('modalPagamento').classList.remove('hidden');
   }
   window.abrirConfirmarPagamento = abrirConfirmarPagamento;
@@ -804,7 +837,9 @@
         body: JSON.stringify({
           codigo: codigoPagamento, plano: document.getElementById('mpPlano').value, forma: document.getElementById('mpForma').value,
           valor: parseFloat(document.getElementById('mpValor').value) || 0, vendedor: document.getElementById('mpVendedor').value,
-          observacao: document.getElementById('mpObs').value
+          observacao: document.getElementById('mpObs').value,
+          data_inicio: document.getElementById('mpInicio').value,
+          data_fim: document.getElementById('mpFim').value
         })
       });
       const r = await res.json().catch(() => ({}));

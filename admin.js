@@ -1194,6 +1194,13 @@ async function carregarAluno(code) {
       inputDataInicio.value = dtInicioRaw ? String(dtInicioRaw).split('T')[0] : '';
     }
 
+    // Fim do plano: mostra quando o aluno tem plano pago completo (vencimento longe ou forma PIX/cartão)
+    const inputDataFim = document.getElementById('editDataFim');
+    if (inputDataFim) {
+      inputDataFim.value = alunoTemPlanoCompleto(currentStudentData) ? String(currentStudentData.data_expiracao).split('T')[0] : '';
+      inputDataFim.dataset.original = inputDataFim.value;
+    }
+
     const inputValor = document.getElementById('editValorMensalidade');
     if (inputValor) inputValor.value = extrairPrecoAluno(currentStudentData) || '';
 
@@ -3142,11 +3149,32 @@ function salvarDieta() {
   salvarAlteracoes('diet');
 }
 
+// Plano pago completo (PIX à vista / cartão parcelado) ou com fim definido manualmente
+function alunoTemPlanoCompleto(d) {
+  if (!d || d.isento || !d.data_expiracao || String(d.data_expiracao).startsWith('2099')) return false;
+  if (d.plano_fim_manual === true) return true;
+  if (d.forma_pagamento === 'pix' || d.forma_pagamento === 'cartao') return true;
+  const exp = new Date(String(d.data_expiracao).split('T')[0] + 'T12:00:00');
+  return (exp - new Date()) / 864e5 > 40; // vencimento a mais de ~1 mês = plano longo
+}
+
+function definirFimPlano(meses) {
+  const ini = document.getElementById('editDataInicio').value || new Date().toISOString().split('T')[0];
+  const d = new Date(ini + 'T12:00:00');
+  d.setMonth(d.getMonth() + meses);
+  d.setDate(d.getDate() - 1); // ex.: 01/01 + 12 meses = até 31/12
+  document.getElementById('editDataFim').value = d.toISOString().split('T')[0];
+}
+
 async function salvarConfiguracoesConta() {
   if (!currentStudentData) return;
 
   const precoDigitado = parsePreco(document.getElementById('editValorMensalidade').value);
   const dataInicioDigitada = document.getElementById('editDataInicio').value;
+  const fimConferir = (document.getElementById('editDataFim') || {}).value || '';
+  if (fimConferir && dataInicioDigitada && fimConferir <= dataInicioDigitada) {
+    return showToast('O fim do plano precisa ser depois do início.', 'error');
+  }
 
   currentStudentData.clientName = document.getElementById('editName').value.trim();
   currentStudentData.valor_mensalidade = precoDigitado;
@@ -3166,10 +3194,21 @@ async function salvarConfiguracoesConta() {
     currentStudentData.data_expiracao = '2099-12-31';
   } else {
     currentStudentData.status_pagamento = document.getElementById('editStatus').value;
-    
+
     const campoDia = document.getElementById('editDiaVencimento').value.trim();
     const novoDia = campoDia ? parseInt(campoDia) : 7;
     currentStudentData.dia_vencimento = novoDia;
+
+    const dataFimDigitada = (document.getElementById('editDataFim') || {}).value || '';
+    if (dataFimDigitada) {
+      // Plano pago completo: o acesso vai até a data escolhida (não recalcula pelo dia do mês)
+      currentStudentData.data_expiracao = dataFimDigitada;
+      currentStudentData.plano_fim_manual = true;
+    } else if (currentStudentData.forma_pagamento === 'recorrente' && currentStudentData.proxima_cobranca) {
+      // Recorrente: o vencimento acompanha a mensalidade; não recalcula pelo dia do mês
+      currentStudentData.plano_fim_manual = false;
+    } else {
+      currentStudentData.plano_fim_manual = false;
 
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -3187,6 +3226,7 @@ async function salvarConfiguracoesConta() {
     const diaFmt = String(novaDataExp.getDate()).padStart(2, '0');
 
     currentStudentData.data_expiracao = `${anoFmt}-${mesFmt}-${diaFmt}`;
+    }
   }
 
   currentStudentData.evolucao_carga_pct = parseFloat(document.getElementById('editEvolucaoCarga').value) || 0;
