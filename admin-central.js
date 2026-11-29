@@ -898,17 +898,63 @@
     }
   }
 
-  function atualizarBadgeSaques(dados) {
-    const pend = dados ? (dados.saques || []).filter(x => x.status === 'pendente').length : 0;
+  let contSaquesPend = 0, contLeadsNovos = 0;
+  function pintarBadgeVendas() {
     document.querySelectorAll('.central-sidebar-btn').forEach(b => {
-      if (/Vendas & Vendedor/.test(b.textContent)) b.innerHTML = `💼 Vendas & Vendedor${pend ? ` <span class="badge-saque">${pend} resgate${pend > 1 ? 's' : ''}</span>` : ''}`;
+      if (/Vendas & Vendedor/.test(b.textContent)) b.innerHTML = `💼 Vendas & Vendedor${contLeadsNovos ? ` <span class="badge-saque">${contLeadsNovos} contato${contLeadsNovos > 1 ? 's' : ''}</span>` : ''}${contSaquesPend ? ` <span class="badge-saque">${contSaquesPend} resgate${contSaquesPend > 1 ? 's' : ''}</span>` : ''}`;
     });
+  }
+  function atualizarBadgeSaques(dados) {
+    contSaquesPend = dados ? (dados.saques || []).filter(x => x.status === 'pendente').length : 0;
+    pintarBadgeVendas();
+  }
+  function contarLeadsNovos(leads) {
+    contLeadsNovos = (leads || []).filter(l => (l.status || 'novo') === 'novo').length;
+    pintarBadgeVendas();
+    return contLeadsNovos;
   }
   async function verificarSaquesPendentes() {
     try {
       const r = await fetch(`${BACKEND_URL}/api/admin/saques`, { headers: authHeaders(), cache: 'no-cache' });
       if (r.ok) atualizarBadgeSaques(await r.json());
     } catch (e) {}
+    try {
+      const r = await fetch(`${BACKEND_URL}/api/equipe/painel`, { headers: authHeaders(), cache: 'no-cache' });
+      if (r.ok) {
+        const n = contarLeadsNovos((await r.json()).leads);
+        if (n) showToast(`📩 ${n} contato${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} do site esperando você chamar (Vendas & Vendedor).`, 'success');
+      }
+    } catch (e) {}
+  }
+
+  const STATUS_LEAD = [['novo', 'Novo'], ['contatado', 'Contatado'], ['negociando', 'Negociando'], ['fechou', 'Fechou ✅'], ['perdido', 'Não quis']];
+  function linkWhatsLead(l) {
+    let num = String(l.whatsapp || '').replace(/\D/g, '');
+    if (num.length === 10 || num.length === 11) num = '55' + num;
+    const primeiro = String(l.nome || '').trim().split(/\s+/)[0] || '';
+    const msg = `Olá ${primeiro}! Aqui é da Jhonata Consultoria. Você deixou seu contato no site${l.objetivo ? ` (objetivo: ${l.objetivo.toLowerCase()})` : ''}. Posso te explicar como funciona?`;
+    return 'https://' + 'wa.me/' + num + '?text=' + encodeURIComponent(msg);
+  }
+  function blocoLeads(r) {
+    const todos = (r.leads || []);
+    const abertos = todos.filter(l => l.status !== 'fechou' && l.status !== 'perdido');
+    const novos = abertos.filter(l => (l.status || 'novo') === 'novo').length;
+    const quando = (d) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `<div class="central-bloco" style="margin-top:12px;">
+      <div class="central-bloco-topo"><span>📩 Contatos do site ("Quero que você me chame")</span><b class="${novos ? 'tem' : ''}">${novos}</b></div>
+      <p class="central-desc">Quem deixou nome e WhatsApp no site (e indicações dos alunos). O vendedor vê a mesma lista no painel dele. Depois de chamar, mude para "Contatado".</p>
+      ${abertos.length ? abertos.map(l => `<div class="central-item" style="flex-wrap:wrap;${(l.status || 'novo') === 'novo' ? ' border-color:var(--gold);' : ''}">
+        <div class="central-item-info"><b>${esc(l.nome)}${(l.status || 'novo') === 'novo' ? ' <span class="badge-saque">novo</span>' : ''}</b>
+          <small>${esc(l.whatsapp || '')} • ${esc(l.objetivo || 'objetivo não informado')} • ${quando(l.criado_em)}${l.vendedor ? ' • link de ' + esc(l.vendedor) : ''}${l.indicado_por ? ' • indicado por @' + esc(l.indicado_por) : ''}${l.nota ? ' • ' + esc(l.nota) : ''}</small></div>
+        <div class="central-item-acoes" style="flex-wrap:wrap;">
+          <a class="btn btn-gold sm" href="${linkWhatsLead(l)}" target="_blank" rel="noopener" data-lead-chamar="${l.id}">📲 Chamar no WhatsApp</a>
+          <select data-lead-status="${l.id}" style="max-width:150px; background:var(--card-inner); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:6px;">${STATUS_LEAD.map(([v, t]) => `<option value="${v}" ${(l.status || 'novo') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        </div></div>`).join('') : '<div class="central-vazio">Nenhum contato novo do site.</div>'}
+    </div>`;
+  }
+  async function salvarStatusLead(id, status, nota) {
+    const res = await fetch(`${BACKEND_URL}/api/equipe/leads/${id}`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ status, nota }) });
+    return res.ok;
   }
 
   function blocoSaques(dados) {
@@ -985,6 +1031,7 @@
         fetch(`${BACKEND_URL}/api/admin/saques`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null)
       ]);
       atualizarBadgeSaques(saques);
+      contarLeadsNovos(r.leads);
       const meses = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return d.toISOString().slice(0, 7); });
       const tipos = { nova: 'Venda nova', renovacao: 'Renovação', mensalidade: 'Mensalidade' };
       const reais = (v) => formatarReais(Number(v) || 0);
@@ -1007,6 +1054,7 @@
             ${aguardando.length ? aguardando.map(a => `<div class="central-item"><div class="central-item-info"><b>${esc(a.nome)}</b><small>${esc((PLANOS[a.plano] || {}).nome || a.plano || '')}${a.forma_escolhida ? ' • escolheu ' + NOMES_FORMA[a.forma_escolhida] : ''}${a.vendedor ? ' • ' + esc(a.vendedor) : ''}</small></div><div class="central-item-acoes"><button type="button" class="btn btn-gold sm" data-pag="${esc(a.codigo)}">💳 Confirmar</button></div></div>`).join('') : '<div class="central-vazio">Ninguém aguardando.</div>'}
           </div>
         </div>
+        ${blocoLeads(r)}
         ${blocoSaques(saques)}
         ${blocoIndicacoes(r)}
         ${blocoAsaas(asaas, r.alunos || [])}
@@ -1039,6 +1087,16 @@
         showToast(status === 'pago' ? 'Resgate marcado como pago.' : 'Resgate recusado.', 'success');
         renderVendas();
       });
+      const leadPorId = Object.fromEntries((r.leads || []).map(l => [String(l.id), l]));
+      sec.querySelectorAll('[data-lead-status]').forEach(sel => sel.onchange = async () => {
+        const l = leadPorId[sel.dataset.leadStatus] || {};
+        if (!(await salvarStatusLead(sel.dataset.leadStatus, sel.value, l.nota || ''))) return showToast('Erro ao salvar o contato.', 'error');
+        showToast('Contato atualizado.', 'success'); renderVendas();
+      });
+      sec.querySelectorAll('[data-lead-chamar]').forEach(a => a.addEventListener('click', () => {
+        const l = leadPorId[a.dataset.leadChamar] || {};
+        if ((l.status || 'novo') === 'novo') salvarStatusLead(a.dataset.leadChamar, 'contatado', l.nota || '').then(ok => { if (ok) setTimeout(renderVendas, 800); });
+      }));
       sec.querySelectorAll('[data-copiar-pix]').forEach(b => b.onclick = () => copiarLinkVenda(b.dataset.copiarPix));
       sec.querySelectorAll('[data-credito]').forEach(b => b.onclick = async () => {
         b.disabled = true;

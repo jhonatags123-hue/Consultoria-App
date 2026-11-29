@@ -279,7 +279,8 @@ footer.f{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
       <option>Voltar a treinar e ter mais saúde</option>
     </select>
     <button class="btn btn-main" type="submit">Quero que você me chame</button>
-    <div id="leadSuccess" class="alert-success">✓ Recebido! Vamos falar com você no WhatsApp em breve.</div>
+    <div id="leadSuccess" class="alert-success">✓ Recebido! Vamos falar com você no WhatsApp em breve.<br>Prefere adiantar? <a class="js-wa" href="#" data-ev="whatsapp_lead" style="color:inherit;font-weight:800;text-decoration:underline">Chame agora no WhatsApp</a></div>
+    <div id="leadErro" class="alert-success" style="display:none;background:rgba(255,107,127,.12);border-color:#ff6b7f;color:#ffb3bd">Não conseguimos enviar agora. Confira o número ou <a class="js-wa" href="#" data-ev="whatsapp_lead_erro" style="color:inherit;font-weight:800;text-decoration:underline">fale direto no WhatsApp</a>.</div>
   </form>
 </section>
 
@@ -412,16 +413,30 @@ document.querySelectorAll('.js-wa').forEach(a => {
 document.getElementById('leadForm').addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.target;
+  const btn = form.querySelector('button[type="submit"]');
+  const ok = document.getElementById('leadSuccess');
+  const erro = document.getElementById('leadErro');
   const data = Object.fromEntries(new FormData(form));
-  try {
-    await fetch(LEAD_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...data, origem: 'site', vend: new URLSearchParams(location.search).get('vend') || '', ind: new URLSearchParams(location.search).get('ind') || '' })
-    });
-  } catch (_) {}
-  document.getElementById('leadSuccess').style.display = 'block';
-  form.reset();
+  const qs = new URLSearchParams(location.search);
+  ok.style.display = 'none'; erro.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Enviando...';
+  let enviado = false;
+  // O servidor pode estar "acordando" (Render gratuito): tenta de novo antes de desistir
+  for (let tentativa = 0; tentativa < 3 && !enviado; tentativa++) {
+    try {
+      const r = await fetch(LEAD_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, origem: 'site', vend: qs.get('vend') || '', ind: qs.get('ind') || '' })
+      });
+      if (r.ok) enviado = true;
+      else if (r.status === 400 || r.status === 429) break;
+    } catch (_) {}
+    if (!enviado && tentativa < 2) await new Promise(res => setTimeout(res, 4000));
+  }
+  btn.disabled = false; btn.textContent = 'Quero que você me chame';
+  if (enviado) { ok.style.display = 'block'; form.reset(); }
+  else erro.style.display = 'block';
 });
 
 /* Barra fixa e prints dos depoimentos */
