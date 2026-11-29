@@ -264,7 +264,7 @@ footer.f{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
 <!-- CAPTURA DE LEAD -->
 <section class="lead">
   <h2>Ainda com dúvida? Me avise!</h2>
-  <p class="sub" style="margin-bottom:0">Deixe seu nome e WhatsApp que eu te chamo pessoalmente para conversar.</p>
+  <p class="sub" style="margin-bottom:0">Deixe seu nome e WhatsApp que a nossa equipe te chama para conversar.</p>
   <form id="leadForm">
     <label for="nome">Seu nome</label>
     <input id="nome" name="nome" required autocomplete="given-name">
@@ -279,7 +279,7 @@ footer.f{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
       <option>Voltar a treinar e ter mais saúde</option>
     </select>
     <button class="btn btn-main" type="submit">Quero que você me chame</button>
-    <div id="leadSuccess" class="alert-success">✓ Recebido! Entrarei em contato no seu WhatsApp em breve.</div>
+    <div id="leadSuccess" class="alert-success">✓ Recebido! Vamos falar com você no WhatsApp em breve.</div>
   </form>
 </section>
 
@@ -317,6 +317,8 @@ footer.f{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
 <script src="planos.js"></script>
 <script>
 const DESTINO = 'app.html';
+// Link do WhatsApp de atendimento (a mensagem inicial é a configurada no próprio link, no WhatsApp Business)
+const WHATS_ATENDIMENTO = 'https://' + 'wa.me/message/C257PAYSIWCRJ1';
 const LEAD_ENDPOINT = 'https://' + 'consultoria-backend-kbqi.onrender.com/api/leads';
 const utm = location.search ? '&' + location.search.slice(1) : '';
 
@@ -361,7 +363,6 @@ function cardPlano(tipo) {
   const inclui = INCLUI[tipo].map(t => t.startsWith('+') ? `<li class="plus">${t.slice(1)}</li>` : `<li>${t}</li>`).join('');
 
   const href = `${DESTINO}?modo=anamnese${tipo === 'treino' ? '&tipo=treino' : ''}&plano=${id}${utm}`;
-  const msgWa = `Olá Jhonata! Tenho interesse no plano ${p.nome} e quero tirar umas dúvidas antes de fechar.`;
 
   const tag = principal
     ? `<span class="tag">${estado.modo === 'dupla' ? 'Treinem juntos' : 'Mais escolhido'}</span>`
@@ -376,7 +377,7 @@ function cardPlano(tipo) {
     <ul class="pays">${pagamentos}</ul>
     <ul class="incl">${inclui}</ul>
     <a class="btn ${principal ? 'btn-main' : 'btn-gold'}" href="${href}" data-plan="${id}">${principal ? 'Começar meu acompanhamento' : 'Quero treino + dieta'}</a>
-    <a class="lnk-wa" href="${linkWhatsApp(msgWa)}" target="_blank" rel="noopener">💬 Tirar dúvidas sobre esse plano</a>
+    <a class="lnk-wa" href="${WHATS_ATENDIMENTO}" target="_blank" rel="noopener">💬 Tirar dúvidas sobre esse plano</a>
   </div>`;
 }
 
@@ -400,9 +401,9 @@ document.addEventListener('click', e => {
 
 renderPlanos();
 
-/* WhatsApp */
+/* WhatsApp: todos os botões do site vão para o número de atendimento (vendas) */
 document.querySelectorAll('.js-wa').forEach(a => {
-  a.href = linkWhatsApp(a.dataset.msg);
+  a.href = WHATS_ATENDIMENTO;
   a.target = '_blank';
   a.rel = 'noopener';
 });
