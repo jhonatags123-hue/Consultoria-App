@@ -992,6 +992,23 @@
     </div>`;
   }
 
+  function blocoTelegram(t) {
+    if (!t) return `<div class="central-bloco" style="margin-top:12px;"><div class="central-bloco-topo"><span>🔔 Notificações no celular</span></div><p class="central-desc">Não foi possível verificar (servidor ainda não atualizado?).</p></div>`;
+    const passo = (n, feito, txt) => `<div class="central-item"><div class="central-item-info"><b>${feito ? '✅' : n + '.'} ${txt}</b></div></div>`;
+    const robo = t.robo ? '@' + esc(t.robo) : 'o seu robô';
+    return `<div class="central-bloco" style="margin-top:12px;${t.conectado && t.tokenValido ? '' : ' border-color:var(--gold);'}">
+      <div class="central-bloco-topo"><span>🔔 Notificações no celular (Telegram)</span><b class="${t.conectado && t.tokenValido ? '' : 'tem'}">${t.conectado && t.tokenValido ? 'ligado' : 'desligado'}</b></div>
+      <p class="central-desc">Avisa na hora quando alguém deixar o contato no site, um aluno novo preencher a avaliação, escolher como vai pagar, um pagamento for confirmado, o Asaas receber um pagamento sem aluno ou o vendedor pedir resgate.</p>
+      ${t.conectado && t.tokenValido ? `<div class="central-vazio">✅ Ligado: as notificações chegam no seu Telegram (${robo}).</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;"><button type="button" class="btn btn-soft sm" id="tgTeste">Enviar teste</button><button type="button" class="btn btn-soft sm" id="tgConectar">Conectar de novo</button></div>` : `
+        ${passo(1, t.tokenValido, 'No Telegram, abra o <a href="https://t.me/BotFather" target="_blank" rel="noopener" style="color:var(--gold);">@BotFather</a>, mande <code>/newbot</code>, escolha um nome e um usuário terminado em "bot". Ele te dá um <i>token</i>.')}
+        ${passo(2, t.tokenValido, 'No Render (consultoria-backend → Environment), crie <code>TELEGRAM_BOT_TOKEN</code> com esse token e salve (o servidor reinicia).' + (t.tokenConfigurado && !t.tokenValido ? ' <span style="color:var(--danger,#ff6b7f);">O token salvo não funcionou: confira se copiou inteiro.</span>' : ''))}
+        ${passo(3, false, `Abra ${t.robo ? `<a href="https://t.me/${esc(t.robo)}" target="_blank" rel="noopener" style="color:var(--gold);">${robo}</a>` : robo} no Telegram e toque em <b>Começar</b> (ou mande "oi").`)}
+        ${passo(4, false, 'Clique em Conectar aqui embaixo.')}
+        <div style="margin-top:6px;"><button type="button" class="btn btn-gold sm" id="tgConectar" ${t.tokenValido ? '' : 'disabled'}>🔔 Conectar meu Telegram</button></div>`}
+    </div>`;
+  }
+
   function blocoAsaas(asaas, alunos) {
     if (!asaas) return `<div class="central-bloco" style="margin-top:12px;"><div class="central-bloco-topo"><span>💳 Asaas automático</span></div><p class="central-desc">Não foi possível verificar a integração (servidor ainda não atualizado?).</p></div>`;
     const c = asaas.configurado || {};
@@ -1024,11 +1041,12 @@
     sec.innerHTML = '<div class="panel-title">💼 Vendas & Vendedor</div><p class="central-hoje">Carregando...</p>';
     try {
       const mesSel = sec.dataset.mes || new Date().toISOString().slice(0, 7);
-      const [r, vends, asaas, saques] = await Promise.all([
+      const [r, vends, asaas, saques, tg] = await Promise.all([
         fetch(`${BACKEND_URL}/api/equipe/painel?mes=${mesSel}`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.json()),
         carregarVendedores(),
         fetch(`${BACKEND_URL}/api/admin/asaas/pendentes`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null),
-        fetch(`${BACKEND_URL}/api/admin/saques`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null)
+        fetch(`${BACKEND_URL}/api/admin/saques`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null),
+        fetch(`${BACKEND_URL}/api/admin/telegram`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null)
       ]);
       atualizarBadgeSaques(saques);
       contarLeadsNovos(r.leads);
@@ -1055,6 +1073,7 @@
           </div>
         </div>
         ${blocoLeads(r)}
+        ${blocoTelegram(tg)}
         ${blocoSaques(saques)}
         ${blocoIndicacoes(r)}
         ${blocoAsaas(asaas, r.alunos || [])}
@@ -1087,6 +1106,22 @@
         showToast(status === 'pago' ? 'Resgate marcado como pago.' : 'Resgate recusado.', 'success');
         renderVendas();
       });
+      const tgBtn = document.getElementById('tgConectar');
+      if (tgBtn) tgBtn.onclick = async () => {
+        tgBtn.disabled = true; tgBtn.textContent = 'Conectando...';
+        const res = await fetch(`${BACKEND_URL}/api/admin/telegram/conectar`, { method: 'POST', headers: authHeaders() });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(j.error || 'Erro ao conectar.', 'error'); return renderVendas(); }
+        showToast('Telegram conectado! Veja a mensagem no seu celular.', 'success'); renderVendas();
+      };
+      const tgTeste = document.getElementById('tgTeste');
+      if (tgTeste) tgTeste.onclick = async () => {
+        tgTeste.disabled = true;
+        const res = await fetch(`${BACKEND_URL}/api/admin/telegram/teste`, { method: 'POST', headers: authHeaders() });
+        const j = await res.json().catch(() => ({}));
+        tgTeste.disabled = false;
+        showToast(res.ok ? 'Teste enviado. Olhe o Telegram.' : (j.error || 'Erro no teste.'), res.ok ? 'success' : 'error');
+      };
       const leadPorId = Object.fromEntries((r.leads || []).map(l => [String(l.id), l]));
       sec.querySelectorAll('[data-lead-status]').forEach(sel => sel.onchange = async () => {
         const l = leadPorId[sel.dataset.leadStatus] || {};
