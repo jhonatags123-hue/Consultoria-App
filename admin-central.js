@@ -975,8 +975,32 @@
           <button type="button" class="btn btn-gold sm" data-saque="${x.id}" data-status="pago">✅ Marcar como pago</button>
           <button type="button" class="btn btn-soft sm" data-saque="${x.id}" data-status="recusado">Recusar</button>
         </div></div>`).join('')}
-      ${resolvidos.length ? `<details style="margin-top:6px;"><summary style="font-size:12px; color:var(--muted); cursor:pointer;">Histórico de resgates</summary>${resolvidos.map(x => `<div class="central-item"><div class="central-item-info"><b>${esc(x.vendedor_nome || x.vendedor)} • ${formatarReais(parseFloat(x.valor) || 0)}</b><small>${x.status === 'pago' ? '✅ pago' : '✖ recusado'} em ${x.resolvido_em ? new Date(x.resolvido_em).toLocaleDateString('pt-BR') : '—'}${x.resposta ? ' • ' + esc(x.resposta) : ''}</small></div></div>`).join('')}</details>` : ''}
+      ${resolvidos.length ? `<details style="margin-top:6px;"><summary style="font-size:12px; color:var(--muted); cursor:pointer;">Histórico de resgates</summary>${resolvidos.map(x => `<div class="central-item"><div class="central-item-info"><b>${esc(x.vendedor_nome || x.vendedor)} • ${formatarReais(parseFloat(x.valor) || 0)}${x.automatico ? ' • ⚡ automático' : ''}</b><small>${({ pago: '✅ pago', recusado: '✖ recusado', processando: '⚡ processando no Asaas', falhou: '✖ PIX não saiu' })[x.status] || esc(x.status)} em ${x.resolvido_em ? new Date(x.resolvido_em).toLocaleDateString('pt-BR') : '—'}${x.resposta ? ' • ' + esc(x.resposta) : ''}</small></div></div>`).join('')}</details>` : ''}
       ${!pend.length && !saldos.length ? '<div class="central-vazio">Nenhum vendedor cadastrado ainda.</div>' : (!pend.length ? '<div class="central-vazio">Nenhum resgate esperando.</div>' : '')}
+    </div>`;
+  }
+
+  function blocoSaqueAuto(sa) {
+    if (!sa) return '';
+    const c = sa.config || {};
+    const inp = 'background:var(--card-inner); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:6px 8px; font-size:12.5px;';
+    return `<div class="central-bloco" style="margin-top:12px;${c.ativo ? '' : ''}">
+      <div class="central-bloco-topo"><span>⚡ Saque automático da comissão (PIX pelo Asaas)</span><b class="${c.ativo ? '' : 'tem'}">${c.ativo ? 'ligado' : 'desligado'}</b></div>
+      <p class="central-desc">Com isso ligado, o vendedor saca sozinho, sem você aprovar, a comissão das vendas <b>pagas no Asaas</b> (confirmadas pelo Asaas ou ligadas por você aqui). O PIX sai do seu saldo no Asaas para a chave que <b>você</b> cadastrar abaixo. Venda confirmada pelo próprio vendedor e venda no PIX direto continuam no resgate manual. Se houver estorno ou contestação no Asaas, a comissão daquela venda sai do saldo.</p>
+      ${sa.asaasConfigurado ? '' : '<div class="central-vazio">⚠️ Falta a ASAAS_API_KEY no Render.</div>'}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin:6px 0;">
+        <label style="display:flex; gap:6px; align-items:center; font-size:13px; font-weight:700;"><input type="checkbox" id="saAtivo" ${c.ativo ? 'checked' : ''}> Ligar saque automático</label>
+        <label style="font-size:12px; color:var(--muted);">Espera depois da venda (dias)<br><input id="saCarencia" type="number" min="0" max="90" value="${Number(c.carenciaDias) || 0}" style="width:110px; ${inp}"></label>
+        <label style="font-size:12px; color:var(--muted);">Limite por dia (R$, 0 = sem limite)<br><input id="saLimite" type="number" min="0" step="1" value="${Number(c.limiteDia) || 0}" style="width:140px; ${inp}"></label>
+        <button type="button" class="btn btn-gold sm" id="saSalvar">Salvar</button>
+      </div>
+      ${(sa.vendedores || []).map(v => `<div class="central-item" style="flex-wrap:wrap;">
+        <div class="central-item-info"><b>${esc(v.nome)}: chave PIX para o saque automático</b><small>${v.chave_pix_auto ? `atual: ${esc(v.chave_pix_auto)} (${esc(v.tipo_chave_auto || '')})` : 'nenhuma cadastrada (sem chave, o saque automático não funciona para ele)'}</small></div>
+        <div class="central-item-acoes" style="flex-wrap:wrap;">
+          <select data-sa-tipo="${esc(v.codigo)}" style="${inp}">${[['', 'Tipo automático'], ['CPF', 'CPF'], ['PHONE', 'Telefone'], ['EMAIL', 'E-mail'], ['EVP', 'Aleatória'], ['CNPJ', 'CNPJ']].map(([val, t]) => `<option value="${val}" ${v.tipo_chave_auto === val ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <input data-sa-chave="${esc(v.codigo)}" value="${esc(v.chave_pix_auto || '')}" placeholder="Chave PIX do ${esc(v.nome)}" style="max-width:220px; ${inp}">
+          <button type="button" class="btn btn-soft sm" data-sa-salvar-chave="${esc(v.codigo)}">Salvar chave</button>
+        </div></div>`).join('')}
     </div>`;
   }
 
@@ -1041,12 +1065,13 @@
     sec.innerHTML = '<div class="panel-title">💼 Vendas & Vendedor</div><p class="central-hoje">Carregando...</p>';
     try {
       const mesSel = sec.dataset.mes || new Date().toISOString().slice(0, 7);
-      const [r, vends, asaas, saques, tg] = await Promise.all([
+      const [r, vends, asaas, saques, tg, saqueAuto] = await Promise.all([
         fetch(`${BACKEND_URL}/api/equipe/painel?mes=${mesSel}`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.json()),
         carregarVendedores(),
         fetch(`${BACKEND_URL}/api/admin/asaas/pendentes`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null),
         fetch(`${BACKEND_URL}/api/admin/saques`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null),
-        fetch(`${BACKEND_URL}/api/admin/telegram`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null)
+        fetch(`${BACKEND_URL}/api/admin/telegram`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null),
+        fetch(`${BACKEND_URL}/api/admin/saque-auto`, { headers: authHeaders(), cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null)
       ]);
       atualizarBadgeSaques(saques);
       contarLeadsNovos(r.leads);
@@ -1075,6 +1100,7 @@
         ${blocoLeads(r)}
         ${blocoTelegram(tg)}
         ${blocoSaques(saques)}
+        ${blocoSaqueAuto(saqueAuto)}
         ${blocoIndicacoes(r)}
         ${blocoAsaas(asaas, r.alunos || [])}
         <div class="central-bloco" style="margin-top:12px;">
@@ -1105,6 +1131,24 @@
         if (!res.ok) { b.disabled = false; return showToast(j.error || 'Erro ao atualizar resgate.', 'error'); }
         showToast(status === 'pago' ? 'Resgate marcado como pago.' : 'Resgate recusado.', 'success');
         renderVendas();
+      });
+      const saSalvar = document.getElementById('saSalvar');
+      if (saSalvar) saSalvar.onclick = async () => {
+        const ativo = document.getElementById('saAtivo').checked;
+        if (ativo && !(saqueAuto.config || {}).ativo && !confirm('Ligar o saque automático? O vendedor vai poder tirar PIX do seu saldo no Asaas sem você aprovar (só a comissão das vendas pagas no Asaas, dentro da espera e do limite).')) return;
+        saSalvar.disabled = true;
+        const res = await fetch(`${BACKEND_URL}/api/admin/saque-auto`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ ativo, carenciaDias: document.getElementById('saCarencia').value, limiteDia: document.getElementById('saLimite').value }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) { saSalvar.disabled = false; return showToast(j.error || 'Erro ao salvar.', 'error'); }
+        showToast(ativo ? 'Saque automático ligado.' : 'Saque automático desligado.', 'success'); renderVendas();
+      };
+      sec.querySelectorAll('[data-sa-salvar-chave]').forEach(b => b.onclick = async () => {
+        const cod = b.dataset.saSalvarChave;
+        b.disabled = true;
+        const res = await fetch(`${BACKEND_URL}/api/admin/vendedores/${encodeURIComponent(cod)}/chave-pix`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ chave: sec.querySelector(`[data-sa-chave="${cod}"]`).value, tipo: sec.querySelector(`[data-sa-tipo="${cod}"]`).value }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) { b.disabled = false; return showToast(j.error || 'Erro ao salvar a chave.', 'error'); }
+        showToast('Chave PIX salva.', 'success'); renderVendas();
       });
       const tgBtn = document.getElementById('tgConectar');
       if (tgBtn) tgBtn.onclick = async () => {

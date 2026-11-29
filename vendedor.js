@@ -169,9 +169,67 @@ function renderComissao() {
       <div><span>Saldo disponível para resgate</span><b>${reais(painel.saldo.disponivel)}</b>
         <small>${painel.saldo.pendente ? `${reais(painel.saldo.pendente)} em análise • ` : ''}${reais(painel.saldo.pago)} já recebido</small></div>
       <button type="button" class="btn btn-gold" id="btnResgatar" ${painel.saldo.disponivel >= 1 ? '' : 'disabled'}>💸 Solicitar resgate</button>
-    </div>` : ''}`;
+    </div>${blocoSaqueAuto(painel.saldo, 'btnSaqueAuto')}` : ''}`;
   const br = $('btnResgatar');
   if (br) br.onclick = abrirResgate;
+  const ba = $('btnSaqueAuto');
+  if (ba) ba.onclick = abrirSaqueAuto;
+}
+
+/* Saque na hora: PIX automático pelo Asaas (só comissão de vendas pagas no Asaas, depois da carência) */
+function mascararChave(c) {
+  const t = String(c || '');
+  if (t.length <= 6) return t;
+  return t.slice(0, 3) + '•••' + t.slice(-3);
+}
+function blocoSaqueAuto(sd, idBotao) {
+  const a = sd && sd.auto;
+  if (!a || !a.ativo) return '';
+  if (!a.pronto) return `<div class="saldo"><div><span>⚡ Saque na hora (PIX automático)</span><small>${a.chave ? 'Indisponível no momento.' : 'Peça para o Jhonata cadastrar a sua chave PIX para liberar o saque na hora.'}</small></div></div>`;
+  const prox = a.aguardando > 0 && a.proximaLiberacao
+    ? `${reais(a.aguardando)} liberando${a.carenciaDias ? ` (a próxima parte em ${dataBR(a.proximaLiberacao)})` : ''} • `
+    : '';
+  const limite = a.limiteDia ? `limite de ${reais(a.limiteDia)} por dia${a.restanteHoje !== null && a.restanteHoje < a.limiteDia ? ` (resta ${reais(a.restanteHoje)} hoje)` : ''} • ` : '';
+  return `<div class="saldo">
+    <div><span>⚡ Saque na hora (PIX automático)</span><b>${reais(a.disponivel)}</b>
+      <small style="display:block">${prox}${limite}cai na chave ${esc(mascararChave(a.chave))}</small>
+      <small style="display:block;margin-top:4px">Vale para vendas pagas no Asaas${a.carenciaDias ? `, ${a.carenciaDias} dia${a.carenciaDias > 1 ? 's' : ''} depois da confirmação` : ''}. Vendas no PIX direto continuam no "Solicitar resgate".</small></div>
+    <button type="button" class="btn btn-wpp" id="${idBotao}" ${a.disponivel >= 1 ? '' : 'disabled'}>⚡ Sacar agora</button>
+  </div>`;
+}
+function abrirSaqueAuto() {
+  let m = $('modalSaqueAuto');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'modalSaqueAuto'; m.className = 'modal hidden'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = `<div class="modal-card">
+      <h2>⚡ Sacar agora</h2>
+      <p id="saInfo"></p>
+      <label for="saValor">Valor (R$)</label><input id="saValor" type="number" min="1" step="0.01" inputmode="decimal">
+      <div class="modal-botoes">
+        <button class="btn btn-wpp" id="saEnviar" type="button">Fazer o PIX agora</button>
+        <button class="btn" id="saCancelar" type="button">Cancelar</button>
+      </div></div>`;
+    document.body.appendChild(m);
+    $('saCancelar').onclick = () => m.classList.add('hidden');
+    m.addEventListener('click', (e) => { if (e.target === m) m.classList.add('hidden'); });
+    $('saEnviar').onclick = async () => {
+      const b = $('saEnviar'); b.disabled = true; b.textContent = 'Enviando PIX...';
+      try {
+        const r = await api('POST', '/api/vendedor/saques/automatico', { valor: parseFloat($('saValor').value) || 0 });
+        m.classList.add('hidden');
+        toast(r.status === 'pago' ? '✅ PIX enviado! Confira na sua conta.' : (r.resposta || 'PIX em processamento.'));
+        abaAtual = 'resgates';
+        await carregar();
+      } catch (err) { toast(err.message); }
+      finally { b.disabled = false; b.textContent = 'Fazer o PIX agora'; }
+    };
+  }
+  const a = (painel.saldo && painel.saldo.auto) || {};
+  $('saInfo').textContent = `Liberado agora: ${reais(a.disponivel || 0)}. O PIX sai do Asaas na hora para a chave ${mascararChave(a.chave)}.`;
+  $('saValor').value = a.disponivel ? a.disponivel.toFixed(2) : '';
+  $('saValor').max = a.disponivel || 0;
+  m.classList.remove('hidden');
 }
 
 const ABAS = [
@@ -454,9 +512,9 @@ function telaLinks() {
 
 function telaResgates() {
   const sd = painel.saldo || { disponivel: 0, pendente: 0, pago: 0, ganho: 0 };
-  const st = { pendente: ['warn', '⏳ em análise'], pago: ['ok', '✅ pago'], recusado: ['bad', '✖ recusado'] };
+  const st = { pendente: ['warn', '⏳ em análise'], processando: ['warn', '⚡ processando'], pago: ['ok', '✅ pago'], recusado: ['bad', '✖ recusado'], falhou: ['bad', '✖ não saiu'] };
   const lista = (painel.saques || []).map(x => item(
-    `<b>${reais(x.valor)}</b><small>Pedido em ${dataBR(x.criado_em)}${x.resolvido_em ? ` • resolvido em ${dataBR(x.resolvido_em)}` : ''} • PIX: ${esc(x.chave_pix || '')}</small>
+    `<b>${reais(x.valor)}${x.automatico ? ' <span class="pill gold">⚡ automático</span>' : ''}</b><small>Pedido em ${dataBR(x.criado_em)}${x.resolvido_em ? ` • resolvido em ${dataBR(x.resolvido_em)}` : ''} • PIX: ${esc(x.chave_pix || '')}</small>
      ${x.resposta ? `<small>Resposta: ${esc(x.resposta)}</small>` : ''}`,
     `<span class="pill ${st[x.status] ? st[x.status][0] : ''}">${st[x.status] ? st[x.status][1] : esc(x.status)}</span>`));
   return `<div class="painel">
@@ -469,6 +527,7 @@ function telaResgates() {
       <div><span>Disponível</span><b class="gold">${reais(sd.disponivel)}</b></div>
     </div>
     <button type="button" class="btn btn-gold" id="btnResgatar2" ${sd.disponivel >= 1 ? '' : 'disabled'}>💸 Solicitar resgate</button>
+    ${blocoSaqueAuto(sd, 'btnSaqueAuto2')}
     ${lista.length ? lista.join('') : '<div class="vazio">Você ainda não pediu nenhum resgate.</div>'}
   </div>`;
 }
@@ -542,6 +601,7 @@ function ligarAcoes() {
     catch (err) { toast(err.message); b.disabled = false; }
   });
   const br2 = $('btnResgatar2'); if (br2) br2.onclick = abrirResgate;
+  const ba2 = $('btnSaqueAuto2'); if (ba2) ba2.onclick = abrirSaqueAuto;
   document.querySelectorAll('[data-cobrar]').forEach(b => b.addEventListener('click', () => registrarCobranca(b.dataset.cobrar, b.dataset.tipo)));
   document.querySelectorAll('[data-confirmar]').forEach(b => b.onclick = () => abrirConfirmar(b.dataset.confirmar));
   document.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => copiar(b, b.dataset.copiar));
