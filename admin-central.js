@@ -1354,12 +1354,297 @@
     finally { btn.textContent = original; btn.disabled = false; }
   };
 
+
+  /* ---------------- HORAS-AULA (alunos que pagam por aula) ----------------
+     Cada aluno tem dias fixos, valor da aula e aulas por dia. O sistema conta as aulas
+     da semana e do mês; o treinador só marca falta (cobrada ou não) e aula extra. */
+  const HA = { semana: null, mes: null, dados: null, editando: null };
+  const DIAS_HA = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [0, 'Dom']];
+  const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dataLocal = (iso) => new Date(iso + 'T12:00:00');
+  function segundaDaSemana(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  function somaDias(iso, n) { const d = dataLocal(iso); d.setDate(d.getDate() + n); return isoLocal(d); }
+  const dataCurta = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+  const nomeMes = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  // Situação de um dia para um aluno: aula | falta | falta_cobrada | extra | null (sem aula)
+  function situacaoDia(h, iso) {
+    const aj = (h.ajustes || {})[iso];
+    const fixo = (h.dias || []).includes(dataLocal(iso).getDay()) && iso >= (h.inicio || '0000') && (!h.fim || iso <= h.fim);
+    if (aj && aj.tipo === 'extra') return { tipo: 'extra', fixo, qtd: (fixo ? (h.aulasPorDia || 1) : 0) + (aj.qtd || 1) };
+    if (!fixo) return null;
+    if (aj && (aj.tipo === 'falta' || aj.tipo === 'falta_cobrada')) return { tipo: aj.tipo, fixo, qtd: h.aulasPorDia || 1 };
+    return { tipo: 'aula', fixo, qtd: h.aulasPorDia || 1 };
+  }
+  function contarAulas(h, de, ate) {
+    const hoje = isoLocal(new Date());
+    const r = { cobradas: 0, dadas: 0, previstas: 0, faltas: 0, faltasCobradas: 0, extras: 0, datas: [] };
+    for (let iso = de; iso <= ate; iso = somaDias(iso, 1)) {
+      const sd = situacaoDia(h, iso);
+      if (!sd) continue;
+      if (sd.tipo === 'falta') { r.faltas += sd.qtd; r.datas.push(`${dataCurta(iso)} falta`); continue; }
+      r.cobradas += sd.qtd;
+      if (sd.tipo === 'falta_cobrada') r.faltasCobradas += sd.qtd;
+      if (sd.tipo === 'extra') r.extras += sd.qtd - (sd.fixo ? (h.aulasPorDia || 1) : 0);
+      if (iso <= hoje) r.dadas += sd.qtd; else r.previstas += sd.qtd;
+      r.datas.push(`${dataCurta(iso)}${sd.qtd > 1 ? ` (${sd.qtd} aulas)` : ''}${sd.tipo === 'falta_cobrada' ? ' falta cobrada' : sd.tipo === 'extra' ? ' extra' : ''}`);
+    }
+    r.valor = Math.round(r.cobradas * (Number(h.valor) || 0) * 100) / 100;
+    return r;
+  }
+  function periodoMes(m) { const ini = m + '-01'; const d = dataLocal(ini); d.setMonth(d.getMonth() + 1); d.setDate(0); return [ini, isoLocal(d)]; }
+
+  function garantirSecaoHoraAula() {
+    if (document.getElementById('secHoraAula')) return;
+    const central = document.getElementById('secCentral');
+    if (!central) return;
+    const sec = document.createElement('section');
+    sec.id = 'secHoraAula';
+    sec.className = 'tab-section panel-card hidden';
+    central.insertAdjacentElement('afterend', sec);
+    const st = document.createElement('style');
+    st.textContent = `
+      .ha-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+      .ha-nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+      .ha-tot{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+      .ha-tot div{background:var(--card-inner);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center}
+      .ha-tot span{display:block;font-size:11px;color:var(--muted);font-weight:700}
+      .ha-tot b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+      .ha-aluno{background:var(--card-inner);border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:10px;display:grid;gap:10px}
+      .ha-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+      .ha-cab small{display:block;color:var(--muted);font-size:12px}
+      .ha-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+      .ha-dia{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:10px;padding:6px 2px;font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.25;min-height:54px}
+      .ha-dia b{display:block;font-size:13px}
+      .ha-dia.aula{background:rgba(37,211,102,.14);border-color:rgba(37,211,102,.55);color:#7ee2a5}
+      .ha-dia.extra{background:rgba(220,170,58,.16);border-color:var(--gold);color:var(--gold)}
+      .ha-dia.falta{background:rgba(255,107,127,.1);border-color:rgba(255,107,127,.5);color:#ff9aa8;text-decoration:line-through}
+      .ha-dia.falta_cobrada{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.6);color:#f8c36a}
+      .ha-dia.hoje{outline:2px solid var(--gold);outline-offset:1px}
+      .ha-res{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+      .ha-res>div{border:1px dashed var(--border);border-radius:10px;padding:8px 10px;display:grid;gap:6px}
+      .ha-res .lin{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px}
+      .ha-res .lin b{font-size:16px;font-variant-numeric:tabular-nums}
+      .ha-res small{color:var(--muted);font-size:11.5px}
+      .ha-acoes{display:flex;gap:6px;flex-wrap:wrap}
+      .ha-pago{color:#7ee2a5;font-weight:800;font-size:12px}
+      .ha-form{display:grid;gap:8px;border-top:1px dashed var(--border);padding-top:10px}
+      .ha-form .lin{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+      .ha-form label{font-size:12px;color:var(--muted);font-weight:700;display:grid;gap:4px}
+      .ha-form input,.ha-form select{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 9px;font-size:13px}
+      .ha-chk{display:flex;gap:6px;flex-wrap:wrap}
+      .ha-chk label{display:flex;gap:4px;align-items:center;border:1px solid var(--border);border-radius:999px;padding:4px 10px;color:var(--text);cursor:pointer}
+      .ha-legenda{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+      .ha-legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid}
+      @media(max-width:640px){.ha-tot{grid-template-columns:repeat(2,1fr)}.ha-res{grid-template-columns:1fr}.ha-dia{font-size:10.5px}}
+    `;
+    document.head.appendChild(st);
+    const ferramentas = document.querySelector('.central-sidebar-btn');
+    if (ferramentas) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-md full-width central-sidebar-btn';
+      b.innerHTML = '🕐 Horas-aula';
+      b.onclick = () => switchTab('horaAula');
+      ferramentas.insertAdjacentElement('afterend', b);
+    }
+  }
+
+  async function salvarHoraAula(codigo, horaAula, remover) {
+    const res = await fetch(`${BACKEND_URL}/api/admin/hora-aula/${encodeURIComponent(codigo)}`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(remover ? { remover: true } : { hora_aula: horaAula }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Erro ao salvar.');
+    return j.hora_aula;
+  }
+
+  function linkCobrancaHA(a, periodoTxt, c, chavePago) {
+    let num = String(a.telefone || '').replace(/\D/g, '');
+    if (num.length === 10 || num.length === 11) num = '55' + num;
+    const primeiro = String(a.nome || '').trim().split(/\s+/)[0];
+    const msg = `Oi ${primeiro}! Segue o resumo das aulas ${periodoTxt}:\n${c.datas.map(d => '• ' + d).join('\n')}\n\n${c.cobradas} aula${c.cobradas !== 1 ? 's' : ''} x ${formatarReais(Number(a.hora_aula.valor) || 0)} = *${formatarReais(c.valor)}*` +
+      (typeof CHAVE_PIX !== 'undefined' ? `\n\nPIX: ${CHAVE_PIX}` : '') + `\nQualquer dúvida me chama! 💪`;
+    return num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  }
+
+  function formHoraAula(a, todos) {
+    const h = (a && a.hora_aula) || { dias: [], valor: '', aulasPorDia: 1, inicio: isoLocal(new Date()) };
+    const ativos = new Set((HA.dados.alunos || []).map(x => x.codigo));
+    const opcoes = (todos || []).filter(t => !ativos.has(t.codigo)).sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt-BR'));
+    return `<div class="ha-form" data-ha-form="${a ? esc(a.codigo) : ''}">
+      ${a ? '' : `<label>Aluno<select id="haNovoAluno"><option value="">Escolha o aluno...</option>${opcoes.map(t => `<option value="${esc(t.codigo)}">${esc(t.nome)} (@${esc(t.codigo)})</option>`).join('')}</select></label>`}
+      <label>Dias fixos das aulas<div class="ha-chk">${DIAS_HA.map(([n, t]) => `<label><input type="checkbox" data-ha-dia="${n}" ${(h.dias || []).includes(n) ? 'checked' : ''}>${t}</label>`).join('')}</div></label>
+      <div class="lin">
+        <label>Valor da aula (R$)<input type="number" min="0" step="0.01" data-ha-valor value="${h.valor === '' ? '' : Number(h.valor) || 0}" style="width:120px"></label>
+        <label>Aulas por dia<select data-ha-qtd>${[1, 2, 3].map(n => `<option value="${n}" ${(h.aulasPorDia || 1) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>Começou em<input type="date" data-ha-inicio value="${esc(h.inicio || '')}"></label>
+        <label>Parou em (opcional)<input type="date" data-ha-fim value="${esc(h.fim || '')}"></label>
+      </div>
+      <div class="ha-acoes">
+        <button type="button" class="btn btn-gold sm" data-ha-salvar-form>${a ? 'Salvar' : 'Adicionar'}</button>
+        <button type="button" class="btn btn-soft sm" data-ha-cancelar>Cancelar</button>
+        ${a ? `<button type="button" class="btn btn-soft sm" data-ha-remover style="margin-left:auto">Tirar das horas-aula</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  async function renderHoraAula(recarregar = true) {
+    garantirSecaoHoraAula();
+    const sec = document.getElementById('secHoraAula');
+    if (!HA.semana) HA.semana = isoLocal(segundaDaSemana(new Date()));
+    if (!HA.mes) HA.mes = isoLocal(new Date()).slice(0, 7);
+    if (recarregar || !HA.dados) {
+      if (!HA.dados) sec.innerHTML = '<div class="panel-title">🕐 Horas-aula</div><p class="central-hoje">Carregando...</p>';
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/admin/hora-aula`, { headers: authHeaders(), cache: 'no-cache' });
+        if (!res.ok) throw new Error();
+        HA.dados = await res.json();
+      } catch (e) { sec.innerHTML = '<div class="panel-title">🕐 Horas-aula</div><p class="central-hoje">Não foi possível carregar (servidor ainda não atualizado?).</p>'; return; }
+    }
+    const alunos = [...(HA.dados.alunos || [])].sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt-BR'));
+    const iniS = HA.semana, fimS = somaDias(HA.semana, 6);
+    const [iniM, fimM] = periodoMes(HA.mes);
+    const hoje = isoLocal(new Date());
+    const chaveS = 'S' + iniS, chaveM = 'M' + HA.mes;
+    let totS = 0, totM = 0, aulasS = 0, aulasM = 0, receberS = 0, receberM = 0;
+    const cartoes = alunos.map(a => {
+      const h = a.hora_aula;
+      const cS = contarAulas(h, iniS, fimS), cM = contarAulas(h, iniM, fimM);
+      const pagoS = (h.pagos || []).includes(chaveS), pagoM = (h.pagos || []).includes(chaveM);
+      totS += cS.valor; totM += cM.valor; aulasS += cS.cobradas; aulasM += cM.cobradas;
+      if (!pagoS && !pagoM) receberS += cS.valor;
+      if (!pagoM) {
+        // Semanas já recebidas não entram no "falta receber" do mês
+        let jaRecebido = 0;
+        (h.pagos || []).filter(k => k.startsWith('S')).forEach(k => {
+          const ini = k.slice(1), fim = somaDias(ini, 6);
+          if (fim < iniM || ini > fimM) return;
+          jaRecebido += contarAulas(h, ini < iniM ? iniM : ini, fim > fimM ? fimM : fim).valor;
+        });
+        receberM += Math.max(0, cM.valor - jaRecebido);
+      }
+      const dias = DIAS_HA.map((_, i) => {
+        const iso = somaDias(iniS, i);
+        const sd = situacaoDia(h, iso);
+        const tipo = sd ? sd.tipo : '';
+        const rot = { aula: sd && sd.qtd > 1 ? `${sd.qtd} aulas` : 'aula', extra: 'extra', falta: 'falta', falta_cobrada: 'falta $' }[tipo] || '—';
+        return `<button type="button" class="ha-dia ${tipo} ${iso === hoje ? 'hoje' : ''}" data-ha-dia-btn="${esc(a.codigo)}" data-iso="${iso}" title="${sd && sd.fixo ? 'Toque: aula → falta (não cobra) → falta cobrada → aula' : 'Toque para marcar/desmarcar aula extra'}"><b>${DIAS_HA[i][1]} ${dataCurta(iso).slice(0, 2)}</b>${rot}</button>`;
+      }).join('');
+      const diasTxt = DIAS_HA.filter(([n]) => (h.dias || []).includes(n)).map(([, t]) => t).join(', ') || 'sem dias fixos';
+      const linha = (rot, c, pago, chave, periodoTxt, viaMes) => `<div>
+        <div class="lin"><span>${rot}</span><b>${formatarReais(c.valor)}</b></div>
+        <small>${c.cobradas} aula${c.cobradas !== 1 ? 's' : ''} cobrada${c.cobradas !== 1 ? 's' : ''}${c.previstas ? ` (${c.previstas} ainda por vir)` : ''}${c.faltas ? ` • ${c.faltas} falta${c.faltas > 1 ? 's' : ''} sem cobrar` : ''}${c.faltasCobradas ? ` • ${c.faltasCobradas} falta${c.faltasCobradas > 1 ? 's' : ''} cobrada${c.faltasCobradas > 1 ? 's' : ''}` : ''}${c.extras ? ` • ${c.extras} extra${c.extras > 1 ? 's' : ''}` : ''}</small>
+        <div class="ha-acoes">
+          ${viaMes ? '<span class="ha-pago">✅ Recebido no mês</span>' : pago ? `<span class="ha-pago">✅ Recebido</span><button type="button" class="btn btn-soft sm" data-ha-pago="${esc(a.codigo)}" data-chave="${chave}">Desfazer</button>`
+                 : `<button type="button" class="btn btn-gold sm" data-ha-pago="${esc(a.codigo)}" data-chave="${chave}" ${c.valor > 0 ? '' : 'disabled'}>✅ Recebido</button>
+                    <a class="btn btn-soft sm" href="${linkCobrancaHA(a, periodoTxt, c)}" target="_blank" rel="noopener" ${c.valor > 0 ? '' : 'style="pointer-events:none;opacity:.5"'}>📲 Cobrar</a>`}
+        </div></div>`;
+      return `<div class="ha-aluno">
+        <div class="ha-cab">
+          <div><b>${esc(a.nome)}</b><small>${diasTxt} • ${formatarReais(Number(h.valor) || 0)} por aula${(h.aulasPorDia || 1) > 1 ? ` • ${h.aulasPorDia} aulas por dia` : ''}${h.fim ? ` • parou em ${dataCurta(h.fim)}` : ''}</small></div>
+          <button type="button" class="btn btn-soft sm" data-ha-editar="${esc(a.codigo)}">⚙️ Editar</button>
+        </div>
+        <div class="ha-dias">${dias}</div>
+        <div class="ha-res">
+          ${linha(`Semana ${dataCurta(iniS)} a ${dataCurta(fimS)}`, cS, pagoS, chaveS, `da semana de ${dataCurta(iniS)} a ${dataCurta(fimS)}`, pagoM && !pagoS)}
+          ${linha(`Mês: ${nomeMes(HA.mes)}`, cM, pagoM, chaveM, `de ${nomeMes(HA.mes)}`)}
+        </div>
+        ${HA.editando === a.codigo ? formHoraAula(a) : ''}
+      </div>`;
+    });
+    const meses = Array.from({ length: 8 }, (_, i) => { const d = new Date(); d.setDate(15); d.setMonth(d.getMonth() + 1 - i); return isoLocal(d).slice(0, 7); });
+    sec.innerHTML = `
+      <div class="ha-topo">
+        <div class="panel-title" style="margin:0">🕐 Horas-aula</div>
+        <div class="ha-nav">
+          <button type="button" class="btn btn-soft sm" id="haSemAnt" aria-label="Semana anterior">◀</button>
+          <b style="font-size:13px">Semana ${dataCurta(iniS)} a ${dataCurta(fimS)}</b>
+          <button type="button" class="btn btn-soft sm" id="haSemProx" aria-label="Próxima semana">▶</button>
+          ${iniS !== isoLocal(segundaDaSemana(new Date())) ? '<button type="button" class="btn btn-soft sm" id="haSemHoje">Hoje</button>' : ''}
+          <select id="haMes" aria-label="Mês" style="width:auto">${meses.map(m => `<option value="${m}" ${m === HA.mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div class="ha-tot">
+        <div><span>Aulas na semana</span><b>${aulasS}</b></div>
+        <div><span>Total da semana</span><b style="color:var(--gold)">${formatarReais(totS)}</b><span>${receberS > 0 ? `falta receber ${formatarReais(receberS)}` : (totS ? 'tudo recebido ✅' : '')}</span></div>
+        <div><span>Aulas no mês</span><b>${aulasM}</b></div>
+        <div><span>Total do mês</span><b style="color:var(--gold)">${formatarReais(totM)}</b><span>${receberM > 0 ? `falta receber ${formatarReais(receberM)}` : (totM ? 'tudo recebido ✅' : '')}</span></div>
+      </div>
+      <div class="ha-legenda"><span><i style="background:rgba(37,211,102,.3);border-color:#25d366"></i>aula</span><span><i style="background:rgba(255,107,127,.2);border-color:#ff6b7f"></i>falta (não cobra)</span><span><i style="background:rgba(245,158,11,.25);border-color:#f59e0b"></i>falta cobrada</span><span><i style="background:rgba(220,170,58,.3);border-color:#dcaa3a"></i>aula extra</span><span>Toque no dia para mudar.</span></div>
+      ${cartoes.join('') || '<div class="central-vazio" style="margin-top:10px">Nenhum aluno de hora-aula ainda. Adicione abaixo.</div>'}
+      <div class="ha-aluno">
+        ${HA.editando === '__novo' ? formHoraAula(null, HA.dados.todos) : '<button type="button" class="btn btn-gold" id="haAdicionar">➕ Adicionar aluno de hora-aula</button>'}
+      </div>`;
+
+    const ir = (n) => { HA.semana = somaDias(HA.semana, n); const mDaSemana = somaDias(HA.semana, 3).slice(0, 7); HA.mes = mDaSemana; renderHoraAula(false); };
+    document.getElementById('haSemAnt').onclick = () => ir(-7);
+    document.getElementById('haSemProx').onclick = () => ir(7);
+    const bh = document.getElementById('haSemHoje'); if (bh) bh.onclick = () => { HA.semana = null; HA.mes = null; renderHoraAula(false); };
+    document.getElementById('haMes').onchange = (e) => { HA.mes = e.target.value; renderHoraAula(false); };
+    const ba = document.getElementById('haAdicionar'); if (ba) ba.onclick = () => { HA.editando = '__novo'; renderHoraAula(false); };
+    const achar = (cod) => (HA.dados.alunos || []).find(x => x.codigo === cod);
+    const salvarLocal = async (a, novo) => {
+      const antigo = a.hora_aula; a.hora_aula = novo; renderHoraAula(false);
+      try { a.hora_aula = await salvarHoraAula(a.codigo, novo); }
+      catch (err) { a.hora_aula = antigo; showToast(err.message, 'error'); renderHoraAula(false); }
+    };
+    sec.querySelectorAll('[data-ha-dia-btn]').forEach(b => b.onclick = () => {
+      const a = achar(b.dataset.haDiaBtn); if (!a) return;
+      const iso = b.dataset.iso; const h = a.hora_aula;
+      const ajustes = { ...(h.ajustes || {}) };
+      const sd = situacaoDia(h, iso);
+      const ciclo = { aula: 'falta', falta: 'falta_cobrada', falta_cobrada: null };
+      if (sd && sd.fixo && sd.tipo !== 'extra') { const prox = ciclo[sd.tipo]; if (prox) ajustes[iso] = { tipo: prox }; else delete ajustes[iso]; }
+      else if (sd && sd.tipo === 'extra') delete ajustes[iso];
+      else ajustes[iso] = { tipo: 'extra', qtd: 1 };
+      salvarLocal(a, { ...h, ajustes });
+    });
+    sec.querySelectorAll('[data-ha-pago]').forEach(b => b.onclick = () => {
+      const a = achar(b.dataset.haPago); if (!a) return;
+      const pagos = new Set(a.hora_aula.pagos || []);
+      if (pagos.has(b.dataset.chave)) pagos.delete(b.dataset.chave); else pagos.add(b.dataset.chave);
+      salvarLocal(a, { ...a.hora_aula, pagos: [...pagos] });
+    });
+    sec.querySelectorAll('[data-ha-editar]').forEach(b => b.onclick = () => { HA.editando = HA.editando === b.dataset.haEditar ? null : b.dataset.haEditar; renderHoraAula(false); });
+    const form = sec.querySelector('[data-ha-form]');
+    if (form) {
+      const cod = form.dataset.haForm;
+      form.querySelector('[data-ha-cancelar]').onclick = () => { HA.editando = null; renderHoraAula(false); };
+      form.querySelector('[data-ha-salvar-form]').onclick = async (ev) => {
+        const codigo = cod || (document.getElementById('haNovoAluno') || {}).value;
+        if (!codigo) return showToast('Escolha o aluno.', 'error');
+        const dias = [...form.querySelectorAll('[data-ha-dia]:checked')].map(x => parseInt(x.dataset.haDia, 10));
+        const valor = parseFloat(form.querySelector('[data-ha-valor]').value);
+        if (!dias.length) return showToast('Marque pelo menos um dia fixo.', 'error');
+        if (!(valor > 0)) return showToast('Informe o valor da aula.', 'error');
+        const atual = achar(codigo);
+        const h = { ...((atual && atual.hora_aula) || { ajustes: {}, pagos: [] }), ativo: true, dias, valor, aulasPorDia: parseInt(form.querySelector('[data-ha-qtd]').value, 10) || 1, inicio: form.querySelector('[data-ha-inicio]').value || isoLocal(new Date()), fim: form.querySelector('[data-ha-fim]').value || null };
+        ev.target.disabled = true;
+        try { await salvarHoraAula(codigo, h); HA.editando = null; showToast('Salvo!', 'success'); renderHoraAula(true); }
+        catch (err) { ev.target.disabled = false; showToast(err.message, 'error'); }
+      };
+      const rem = form.querySelector('[data-ha-remover]');
+      if (rem) rem.onclick = async () => {
+        if (!confirm('Tirar este aluno das horas-aula? O histórico fica guardado e volta se você adicionar de novo.')) return;
+        try { await salvarHoraAula(cod, null, true); HA.editando = null; renderHoraAula(true); } catch (err) { showToast(err.message, 'error'); }
+      };
+    }
+  }
+
   /* ---------------- LIGAÇÃO COM O ADMIN EXISTENTE ---------------- */
   const switchTabOriginal = window.switchTab;
   window.switchTab = function (tab) {
     const sec = document.getElementById('secCentral');
     const secV = document.getElementById('secVendas');
     if (secV) secV.classList.add('hidden');
+    const secH = document.getElementById('secHoraAula');
+    if (secH) secH.classList.add('hidden');
+    if (tab === 'horaAula') {
+      switchTabOriginal('horaAula');
+      if (sec) sec.classList.add('hidden');
+      garantirSecaoHoraAula();
+      document.getElementById('secHoraAula').classList.remove('hidden');
+      renderHoraAula(true);
+      return;
+    }
     if (tab === 'vendas') {
       switchTabOriginal('vendas');
       if (sec) sec.classList.add('hidden');
@@ -1566,6 +1851,7 @@
     atualizarLinksVenda();
     garantirBotaoIAModal();
     garantirSecaoVendas();
+    garantirSecaoHoraAula();
   });
 
   window.renderCentralSemana = renderCentralSemana;
