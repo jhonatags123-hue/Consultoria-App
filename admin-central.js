@@ -647,7 +647,7 @@
 
   /* ---------------- PRÓXIMO / ANTERIOR ALUNO ---------------- */
   let ultimaAbaAluno = 'resumo';
-  const ABAS_DE_ALUNO = ['resumo', 'treino', 'dieta', 'corrida', 'ergogenicos', 'anamnese', 'feedbackAdmin', 'cadastro'];
+  const ABAS_DE_ALUNO = ['resumo', 'evolucao', 'treino', 'dieta', 'corrida', 'ergogenicos', 'anamnese', 'feedbackAdmin', 'cadastro'];
 
   function listaOrdenada() {
     return [...(allStudentsList || [])].sort((x, y) => String(x.clientName || x.codigo).localeCompare(String(y.clientName || y.codigo), 'pt-BR'));

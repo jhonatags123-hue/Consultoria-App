@@ -1321,6 +1321,7 @@ function loadStudentData(data) {
   verificarNotificacaoFeedback(data);
   setupWorkout(data.days || []);
   renderFeedbackHistory();
+  renderMeuPeso();
   setupSwipeNavigation();
 
   showTab('treino');
@@ -2808,6 +2809,15 @@ function calculateAndStoreWeeklyLog(dayIdx, exIdx) {
     if (!currentData.logs_iniciais) currentData.logs_iniciais = {};
     if (!currentData.logs_iniciais[exKeySanitized]) currentData.logs_iniciais[exKeySanitized] = hist[0];
 
+    // Histórico completo de cargas (um registro por dia) para os gráficos de evolução do treinador
+    if (!currentData.historico_cargas) currentData.historico_cargas = {};
+    const hc = currentData.historico_cargas[exKeySanitized] || [];
+    const hojeIso = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; })();
+    const regHoje = { d: hojeIso, c: maxCarga, r: typeof mediaReps === 'number' ? mediaReps : null };
+    const iHc = hc.findIndex(x => x.d === hojeIso);
+    if (iHc !== -1) hc[iHc] = regHoje; else hc.push(regHoje);
+    currentData.historico_cargas[exKeySanitized] = hc.slice(-120);
+
     if (hist.length > 4) hist = hist.slice(-4);
     currentData.weekly_logs[exKeySanitized] = hist;
     currentData.weekly_logs[keyLog] = hist;
@@ -3240,6 +3250,49 @@ function previewFeedbackPhotos(event) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+/* ---------------- MEU PESO (pesagens do aluno) ---------------- */
+function renderMeuPeso() {
+  const box = document.getElementById('meuPesoBox');
+  if (!box || !currentData) return;
+  const lista = Array.isArray(currentData.pesagens) ? currentData.pesagens : [];
+  const inicial = parseFloat(String((currentData.dadosAnamnese || {}).peso || '').replace(',', '.'));
+  const primeiro = inicial > 0 ? inicial : (lista.length ? lista[0].peso : null);
+  const ultimo = lista.length ? lista[lista.length - 1] : null;
+  const hoje = new Date(); const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  const jaHoje = ultimo && ultimo.data === hojeIso;
+  const diff = ultimo && primeiro && (lista.length > 1 || inicial > 0) ? Math.round((ultimo.peso - primeiro) * 10) / 10 : null;
+  const fmt = (n) => String(n).replace('.', ',');
+  const dm = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+  const ult8 = lista.slice(-8);
+  const min = Math.min(...ult8.map(p => p.peso)), max = Math.max(...ult8.map(p => p.peso));
+  const barras = ult8.length > 1 ? `<div style="display:flex; align-items:flex-end; gap:4px; height:38px; margin-top:8px;">${ult8.map(p => `<div title="${dm(p.data)}: ${fmt(p.peso)} kg" style="flex:1; background:var(--mark); opacity:.75; border-radius:3px 3px 0 0; height:${max === min ? 60 : 25 + ((p.peso - min) / (max - min)) * 75}%"></div>`).join('')}</div>` : '';
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div style="font-size:13px; font-weight:800;">⚖️ Meu peso</div>
+      ${ultimo ? `<div style="font-size:11px; color:var(--ink-dim);">último: <b style="color:var(--ink)">${fmt(ultimo.peso)} kg</b> em ${dm(ultimo.data)}${diff !== null ? ` • <b style="color:var(--mark)">${diff > 0 ? '+' : ''}${fmt(diff)} kg</b> desde o início` : ''}</div>` : ''}
+    </div>
+    ${barras}
+    <div style="display:flex; gap:6px; margin-top:8px;">
+      <input type="text" id="meuPesoInput" class="input-field" inputmode="decimal" placeholder="${jaHoje ? 'Corrigir o peso de hoje' : 'Peso de hoje (ex.: 72,5)'}" style="font-size:12px; margin:0;" onkeypress="if(event.key==='Enter') registrarMeuPeso()">
+      <button id="btnMeuPeso" class="btn-login btn-gold" style="width:110px; margin-top:0; font-size:12px; font-weight:800;" onclick="registrarMeuPeso()">${jaHoje ? 'Atualizar' : 'Registrar'}</button>
+    </div>
+    <div style="font-size:10.5px; color:var(--ink-dim); margin-top:6px;">Pese-se em jejum, ao acordar, de preferência 1x por semana no mesmo dia.</div>`;
+}
+async function registrarMeuPeso() {
+  const input = document.getElementById('meuPesoInput');
+  const btn = document.getElementById('btnMeuPeso');
+  const peso = parseFloat(String((input && input.value) || '').replace(',', '.'));
+  if (!(peso >= 20 && peso <= 400)) { alert('Digite seu peso em kg, por exemplo 72,5.'); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/pesagem`, { method: 'POST', headers: authHeaders(), cache: 'no-cache', body: JSON.stringify({ codigo: loggedUserCode, peso }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Não foi possível salvar.');
+    currentData.pesagens = j.pesagens || [];
+    renderMeuPeso();
+  } catch (err) { alert(err.message); if (btn) btn.disabled = false; }
 }
 
 function renderFeedbackHistory() {
