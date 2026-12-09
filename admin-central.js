@@ -279,23 +279,49 @@
     sec.className = 'tab-section panel-card hidden';
     nav.insertAdjacentElement('afterend', sec);
 
-    const btn = document.createElement('button');
-    btn.id = 'tabCentral';
-    btn.className = 'tab-btn';
-    btn.type = 'button';
-    btn.innerHTML = '🏠 Central da Semana';
-    btn.onclick = () => switchTab('central');
-    nav.insertBefore(btn, nav.firstChild);
+    garantirBarraGestao();
+  }
 
-    // Atalho também na barra lateral
-    const ferramentas = [...document.querySelectorAll('#sidebarConsultoria .panel-title')].find(el => /Ferramentas/.test(el.textContent));
-    if (ferramentas) {
-      const b2 = document.createElement('button');
-      b2.className = 'btn btn-md full-width central-sidebar-btn';
-      b2.innerHTML = '🏠 Central da Semana';
-      b2.onclick = () => switchTab('central');
-      ferramentas.insertAdjacentElement('afterend', b2);
-    }
+  /* ---------------- BARRA DE GESTÃO (separada da área dos alunos) ---------------- */
+  const ABAS_GESTAO = ['central', 'vendas', 'horaAula', 'financeiro', 'contasLucros'];
+  function garantirBarraGestao() {
+    if (document.getElementById('barraGestao')) return;
+    const layout = document.querySelector('.admin-layout');
+    if (!layout) return;
+    const bar = document.createElement('nav');
+    bar.id = 'barraGestao';
+    bar.setAttribute('aria-label', 'Gestão');
+    bar.innerHTML = `
+      <span class="gestao-rotulo">Gestão</span>
+      <button type="button" class="gestao-btn" data-gestao="central">🏠 Central da Semana</button>
+      <button type="button" class="gestao-btn" data-gestao="vendas" id="gBtnVendas">💼 Vendas & Vendedor</button>
+      <button type="button" class="gestao-btn" data-gestao="horaAula">🕐 Horas-aula</button>
+      <button type="button" class="gestao-btn" data-gestao="financeiro">💰 Caixa Financeiro</button>
+      <button type="button" class="gestao-btn" data-gestao="contasLucros">💳 Contas & Lucros</button>
+      <button type="button" class="gestao-btn gestao-alunos" id="gBtnAlunos">👤 Voltar ao aluno</button>`;
+    layout.insertAdjacentElement('beforebegin', bar);
+    bar.querySelectorAll('[data-gestao]').forEach(b => b.onclick = () => switchTab(b.dataset.gestao));
+    document.getElementById('gBtnAlunos').onclick = () => switchTab(ultimaAbaAluno || 'resumo');
+    const st = document.createElement('style');
+    st.textContent = `
+      #barraGestao{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;padding:8px 14px;margin:0 clamp(12px,1.8vw,24px) 12px;background:linear-gradient(90deg,rgba(220,170,58,.10),transparent 70%);border:1px solid var(--border);border-left:3px solid var(--gold);border-radius:12px}
+      #barraGestao::-webkit-scrollbar{display:none}
+      .gestao-rotulo{font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);margin-right:4px;flex-shrink:0}
+      .gestao-btn{flex-shrink:0;border:1px solid var(--border);background:var(--card-inner);color:var(--text);border-radius:999px;padding:7px 13px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap}
+      .gestao-btn:hover{border-color:var(--gold)}
+      .gestao-btn.active{background:var(--gold);border-color:var(--gold);color:#1a0b02}
+      .gestao-btn .badge-saque{margin-left:4px}
+      .gestao-alunos{margin-left:auto;display:none}
+      body.modo-gestao .gestao-alunos{display:inline-block}
+      body.modo-gestao nav.admin-tabs, body.modo-gestao #navAlunos{display:none!important}
+      #sidebarConsultoria .sidebar-finance-btn{display:none}
+    `;
+    document.head.appendChild(st);
+  }
+  function marcarModo(tab) {
+    const gestao = ABAS_GESTAO.includes(tab);
+    document.body.classList.toggle('modo-gestao', gestao);
+    document.querySelectorAll('#barraGestao [data-gestao]').forEach(b => b.classList.toggle('active', b.dataset.gestao === tab));
   }
 
   function cardItem(lista, it, acoes) {
@@ -888,20 +914,12 @@
     sec.id = 'secVendas';
     sec.className = 'tab-section panel-card hidden';
     central.insertAdjacentElement('afterend', sec);
-    const ferramentas = document.querySelector('.central-sidebar-btn');
-    if (ferramentas) {
-      const b = document.createElement('button');
-      b.className = 'btn btn-md full-width central-sidebar-btn'; b.style.background = 'linear-gradient(135deg,#a87a14,#dcaa3a)'; b.style.color = '#1a0b02';
-      b.innerHTML = '💼 Vendas & Vendedor';
-      b.onclick = () => switchTab('vendas');
-      ferramentas.insertAdjacentElement('afterend', b);
-    }
   }
 
   let contSaquesPend = 0, contLeadsNovos = 0;
   function pintarBadgeVendas() {
-    document.querySelectorAll('.central-sidebar-btn').forEach(b => {
-      if (/Vendas & Vendedor/.test(b.textContent)) b.innerHTML = `💼 Vendas & Vendedor${contLeadsNovos ? ` <span class="badge-saque">${contLeadsNovos} contato${contLeadsNovos > 1 ? 's' : ''}</span>` : ''}${contSaquesPend ? ` <span class="badge-saque">${contSaquesPend} resgate${contSaquesPend > 1 ? 's' : ''}</span>` : ''}`;
+    [document.getElementById('gBtnVendas')].filter(Boolean).forEach(b => {
+      b.innerHTML = `💼 Vendas & Vendedor${contLeadsNovos ? ` <span class="badge-saque">${contLeadsNovos} contato${contLeadsNovos > 1 ? 's' : ''}</span>` : ''}${contSaquesPend ? ` <span class="badge-saque">${contSaquesPend} resgate${contSaquesPend > 1 ? 's' : ''}</span>` : ''}`;
     });
   }
   function atualizarBadgeSaques(dados) {
@@ -1439,14 +1457,6 @@
       @media(max-width:640px){.ha-tot{grid-template-columns:repeat(2,1fr)}.ha-res{grid-template-columns:1fr}.ha-dia{font-size:10.5px}}
     `;
     document.head.appendChild(st);
-    const ferramentas = document.querySelector('.central-sidebar-btn');
-    if (ferramentas) {
-      const b = document.createElement('button');
-      b.className = 'btn btn-md full-width central-sidebar-btn';
-      b.innerHTML = '🕐 Horas-aula';
-      b.onclick = () => switchTab('horaAula');
-      ferramentas.insertAdjacentElement('afterend', b);
-    }
   }
 
   async function salvarHoraAula(codigo, horaAula, remover) {
@@ -1632,6 +1642,8 @@
   /* ---------------- LIGAÇÃO COM O ADMIN EXISTENTE ---------------- */
   const switchTabOriginal = window.switchTab;
   window.switchTab = function (tab) {
+    garantirBarraGestao();
+    marcarModo(tab);
     const sec = document.getElementById('secCentral');
     const secV = document.getElementById('secVendas');
     if (secV) secV.classList.add('hidden');
@@ -1658,8 +1670,6 @@
       garantirSecaoCentral();
       renderCentralSemana();
       document.getElementById('secCentral').classList.remove('hidden');
-      const b = document.getElementById('tabCentral');
-      if (b) b.classList.add('active');
       return;
     }
     if (sec) sec.classList.add('hidden');
@@ -1852,6 +1862,11 @@
     garantirBotaoIAModal();
     garantirSecaoVendas();
     garantirSecaoHoraAula();
+    garantirBarraGestao();
+    // Clicou num aluno da lista estando na Gestão: volta para a ficha dele
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.student-item') && document.body.classList.contains('modo-gestao')) switchTab(ultimaAbaAluno || 'resumo');
+    });
   });
 
   window.renderCentralSemana = renderCentralSemana;
