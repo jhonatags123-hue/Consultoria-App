@@ -2462,6 +2462,7 @@ function renderExercisesForDay(day, dayIdx, container) {
       </div>
       ${midiaBlocoHtml}
       ${prevBadgeHtml}
+      <div class="notas-ex" data-exkey="${escapeHtml(exKeySanitized)}">${htmlNotasExercicio(exKeySanitized)}</div>
       <div class="series-container">
     `;
 
@@ -3280,6 +3281,100 @@ function renderMeuPeso() {
     </div>
     <div style="font-size:10.5px; color:var(--ink-dim); margin-top:6px;">Pese-se em jejum, ao acordar, de preferência 1x por semana no mesmo dia.</div>`;
 }
+// ===================== NOTAS POR EXERCÍCIO =====================
+// O aluno anota variações (ex.: "fiz na máquina articulada"). "Sempre" fica até ele apagar; "Só esta semana" some depois do domingo.
+function hojeLocalIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function notasDoExercicio(exKey) {
+  const n = (currentData && currentData.notas_exercicios && currentData.notas_exercicios[exKey]) || {};
+  const out = {};
+  if (n.padrao && n.padrao.texto) out.padrao = n.padrao;
+  if (n.semana && n.semana.texto && (!n.semana.ate || n.semana.ate >= hojeLocalIso())) out.semana = n.semana;
+  return out;
+}
+function htmlNotasExercicio(exKey) {
+  const n = notasDoExercicio(exKey);
+  const k = escapeHtml(exKey);
+  const linha = (tipo, rotulo, cor) => `
+    <div style="display:flex; align-items:flex-start; gap:6px; margin-top:6px; padding:6px 8px; border-radius:8px; background:var(--panel-2); border-left:3px solid ${cor}; font-size:12px; color:var(--ink);">
+      <div style="flex:1; min-width:0; cursor:pointer;" onclick="abrirEditorNota('${k}','${tipo}')" title="Toque para editar">
+        <div style="font-size:10.5px; font-weight:700; color:${cor}; margin-bottom:2px;">${rotulo}</div>
+        <div style="white-space:pre-wrap; word-break:break-word;">${escapeHtml(n[tipo].texto)}</div>
+      </div>
+      <button type="button" onclick="apagarNotaExercicio('${k}','${tipo}')" title="Apagar nota" style="background:transparent; border:none; color:var(--ink-dim); font-size:14px; cursor:pointer; padding:0 2px;">✕</button>
+    </div>`;
+  let html = '';
+  if (n.semana) {
+    const ate = n.semana.ate ? n.semana.ate.split('-').reverse().slice(0, 2).join('/') : '';
+    html += linha('semana', `🗓️ Só esta semana${ate ? ` (até ${ate})` : ''}`, 'var(--signal, #f59e0b)');
+  }
+  if (n.padrao) html += linha('padrao', '📌 Sempre (padrão)', 'var(--mark, #22c55e)');
+  const temAlguma = n.padrao || n.semana;
+  html += `<div style="margin-top:6px;"><button type="button" onclick="abrirEditorNota('${k}','${n.semana && !n.padrao ? 'padrao' : 'semana'}', true)"
+    style="padding:4px 10px; font-size:11.5px; font-weight:700; border-radius:999px; cursor:pointer; background:transparent; color:var(--ink-dim); border:1px dashed var(--line);">📝 ${temAlguma ? 'Nova nota' : 'Adicionar nota'}</button></div>
+    <div class="nota-editor" style="display:none;"></div>`;
+  return html;
+}
+function atualizarNotasNaTela(exKey) {
+  document.querySelectorAll('.notas-ex').forEach(el => {
+    if (el.dataset.exkey === exKey) el.innerHTML = htmlNotasExercicio(exKey);
+  });
+}
+function abrirEditorNota(exKey, tipo, nova) {
+  const n = notasDoExercicio(exKey);
+  document.querySelectorAll('.notas-ex').forEach(el => {
+    if (el.dataset.exkey !== exKey) return;
+    const ed = el.querySelector('.nota-editor');
+    if (!ed) return;
+    const texto = !nova && n[tipo] ? n[tipo].texto : '';
+    ed.style.display = 'block';
+    ed.innerHTML = `
+      <div style="margin-top:6px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--panel);">
+        <textarea maxlength="300" rows="2" placeholder="Ex.: fiz na máquina articulada, banco no furo 4..." style="width:100%; box-sizing:border-box; font-size:13px; padding:6px; border-radius:6px; border:1px solid var(--line); background:var(--panel-2); color:var(--ink); resize:vertical;">${escapeHtml(texto)}</textarea>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin:6px 0; font-size:12px; color:var(--ink);">
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="radio" name="tipoNota_${escapeHtml(exKey)}" value="semana" ${tipo === 'semana' ? 'checked' : ''}> 🗓️ Só esta semana</label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="radio" name="tipoNota_${escapeHtml(exKey)}" value="padrao" ${tipo === 'padrao' ? 'checked' : ''}> 📌 Sempre (deixar salvo)</label>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-salvar-nota" style="flex:1; padding:6px; font-size:12px; font-weight:700; border-radius:6px; cursor:pointer; background:var(--mark, #22c55e); color:#000; border:none;">Salvar nota</button>
+          <button type="button" class="btn-cancelar-nota" style="padding:6px 10px; font-size:12px; border-radius:6px; cursor:pointer; background:transparent; color:var(--ink-dim); border:1px solid var(--line);">Cancelar</button>
+        </div>
+      </div>`;
+    ed.querySelector('.btn-cancelar-nota').onclick = () => { ed.style.display = 'none'; ed.innerHTML = ''; };
+    ed.querySelector('.btn-salvar-nota').onclick = () => {
+      const marcado = ed.querySelector('input[type=radio]:checked');
+      salvarNotaExercicio(exKey, marcado ? marcado.value : 'semana', ed.querySelector('textarea').value, ed.querySelector('.btn-salvar-nota'));
+    };
+    const ta = ed.querySelector('textarea'); if (ta) ta.focus();
+  });
+}
+async function salvarNotaExercicio(exKey, tipo, texto, btn) {
+  texto = String(texto || '').trim();
+  if (!texto) { alert('Escreva a nota antes de salvar.'); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/nota-exercicio`, { method: 'POST', headers: authHeaders(), cache: 'no-cache',
+      body: JSON.stringify({ codigo: loggedUserCode, exKey, tipo, texto, hoje: hojeLocalIso() }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Não foi possível salvar a nota.');
+    currentData.notas_exercicios = j.notas_exercicios || {};
+    atualizarNotasNaTela(exKey);
+  } catch (err) { alert(err.message); if (btn) btn.disabled = false; }
+}
+async function apagarNotaExercicio(exKey, tipo) {
+  if (!confirm(tipo === 'padrao' ? 'Apagar esta nota padrão?' : 'Apagar a nota desta semana?')) return;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/nota-exercicio`, { method: 'POST', headers: authHeaders(), cache: 'no-cache',
+      body: JSON.stringify({ codigo: loggedUserCode, exKey, tipo, texto: '', hoje: hojeLocalIso() }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Não foi possível apagar a nota.');
+    currentData.notas_exercicios = j.notas_exercicios || {};
+    atualizarNotasNaTela(exKey);
+  } catch (err) { alert(err.message); }
+}
+
 async function registrarMeuPeso() {
   const input = document.getElementById('meuPesoInput');
   const btn = document.getElementById('btnMeuPeso');
