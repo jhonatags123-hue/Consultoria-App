@@ -167,7 +167,11 @@ function mensagemCobrancaWhats(dados, info) {
 
 O seu plano *${v.nome}* ${situacao}.
 
-${valor}🔑 PIX (celular): *${chavePixTexto()}*
+${valor}
+⚡ *Pague pelo app e o acesso libera na hora:*
+https://jhonataconsultoria.com.br/app.html?aba=plano
 
-Assim que pagar, me manda o comprovante por aqui. Abraço! 💪`;
+🔑 Ou na chave PIX: *${chavePixTexto()}* (aí me manda o comprovante)
+
+Abraço! 💪`;
 }

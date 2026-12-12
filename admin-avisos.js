@@ -43,7 +43,7 @@
     const titulo = info.dias > 1 ? `⏳ Seu plano vence em ${info.dias} dias`
       : info.dias === 1 ? '⏳ Seu plano vence amanhã'
       : info.dias === 0 ? '⚠️ Seu plano vence hoje' : '🔒 Seu plano venceu';
-    const mensagem = `${valor ? `Valor: ${valor}. ` : ''}Toque pra ver a chave PIX e renovar sem perder o acesso.`;
+    const mensagem = `${valor ? `Valor: ${valor}. ` : ''}Toque pra pagar com PIX — o acesso libera na hora.`;
     if (btn) btn.disabled = true;
     try {
       const r = await enviarPush({ codigos: [codigo], titulo, mensagem, aba: 'plano' });

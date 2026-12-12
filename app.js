@@ -25,6 +25,8 @@ function opcoesPlanosHtml(filtroTipo, selecionado) {
 
 let currentData = null;
 let loggedUserCode = "";
+// Aba pedida pelo link da notificação/mensagem (?aba=plano, feedback...). Guardada antes do login limpar a URL.
+const ABA_DO_LINK = new URLSearchParams(location.search).get('aba');
 let autoSaveTimer = null;
 let currentTreinoDayIdx = 0;
 let activeAlunoDietAbaIndex = null;
@@ -813,8 +815,10 @@ async function handleLogin(e) {
         errorDiv.classList.remove('hidden');
         btn.textContent = "Entrar";
         btn.disabled = false;
+        if (res.status === 402 && result.podeRenovar) mostrarRenovarNoLogin(user, pass);
         return;
       }
+      const boxRenov = document.getElementById('renovarLoginBox'); if (boxRenov) boxRenov.innerHTML = '';
 
       localStorage.setItem('logged_user', user);
       localStorage.setItem('aluno_token', result.token);
@@ -1066,13 +1070,105 @@ function blocoPagamentoRenovacao(data) {
   if (typeof valoresRenovacao !== 'function') return '';
   const v = valoresRenovacao(data);
   const linhas = v.linhas.map(l => `<div class="venc-linha"><span>${escapeHtml(l.rotulo)}</span><b>${escapeHtml(l.valor)}</b></div>`).join('');
+  const recorrente = data.forma_pagamento === 'recorrente' && data.proxima_cobranca;
   return `<div class="venc-pagar">
     ${linhas ? `<div class="venc-pagar-tit">💰 Valor a pagar</div>${linhas}` : ''}
-    <div class="venc-pagar-tit" style="margin-top:8px;">🔑 Chave PIX (celular)</div>
+    ${recorrente ? '' : `<div class="pix-auto" id="pixAutoBox">
+      <div class="venc-pagar-tit" style="margin-top:8px;">⚡ PIX automático — libera na hora</div>
+      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">Gerar meu PIX</button>
+    </div>`}
+    <div class="venc-pagar-tit" style="margin-top:10px;">🔑 ${recorrente ? 'Chave PIX (celular)' : 'Ou pague na chave PIX (aí me manda o comprovante)'}</div>
     <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
-    <div class="venc-pagar-obs">Depois de pagar, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
+    <div class="venc-pagar-obs">Pagando na chave, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
   </div>`;
 }
+/* ---------- PIX AUTOMÁTICO (Asaas): gera, mostra o QR e espera cair ---------- */
+let pixStatusTimer = null;
+function htmlPedirCpf(msg, acao) {
+  return `<div class="pix-cpf">
+    <div class="venc-pagar-obs" style="margin:6px 0;">${escapeHtml(msg)}</div>
+    <input type="text" inputmode="numeric" maxlength="14" placeholder="Seu CPF (só números)" class="input-field pix-cpf-input">
+    <button type="button" class="pix-gerar" onclick="${acao}">Gerar meu PIX</button>
+  </div>`;
+}
+function renderPixGerado(box, r, aoPagar) {
+  const venc = String(r.vencimento || '').split('-').reverse().slice(0, 2).join('/');
+  box.innerHTML = `
+    <div class="venc-pagar-tit" style="margin-top:8px;">⚡ PIX de ${escapeHtml(formatarReais(r.valor))}${r.periodo === 'mensal' ? ' (mensalidade)' : ''}</div>
+    ${r.qrImagem ? `<img class="pix-qr" alt="QR Code do PIX" src="data:image/png;base64,${r.qrImagem}">` : ''}
+    <button type="button" class="pix-gerar" data-copia>📋 Copiar código PIX (Copia e Cola)</button>
+    <div class="venc-pagar-obs">Abra o app do seu banco → PIX → <b>Copia e Cola</b> (ou leia o QR Code). ${venc ? `Vale até ${venc}.` : ''}</div>
+    <div class="pix-status"><span class="pix-pulso"></span> Aguardando o pagamento… o acesso libera sozinho.</div>`;
+  box.querySelector('[data-copia]').onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(r.copiaECola); }
+    catch (err) { const t = document.createElement('textarea'); t.value = r.copiaECola; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e2) {} t.remove(); }
+    b.textContent = '✅ Código copiado! Agora cole no app do banco';
+    setTimeout(() => { b.textContent = '📋 Copiar código PIX (Copia e Cola)'; }, 4000);
+  };
+  if (pixStatusTimer) clearInterval(pixStatusTimer);
+  const inicio = Date.now();
+  const conferir = async () => {
+    if (Date.now() - inicio > 30 * 60 * 1000) { clearInterval(pixStatusTimer); return; }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/cobranca-pix/status`, { headers: { Authorization: 'Bearer ' + r.statusToken }, cache: 'no-cache' });
+      const j = await res.json().catch(() => ({}));
+      if (j.pago) {
+        clearInterval(pixStatusTimer);
+        const ate = String(j.data_expiracao || '').split('T')[0].split('-').reverse().join('/');
+        box.innerHTML = `<div class="pix-ok">✅ <b>Pagamento confirmado!</b><br>Seu plano está liberado${ate ? ` até <b>${ate}</b>` : ''}. Valeu! 💪</div>`;
+        if (aoPagar) setTimeout(aoPagar, 2500);
+      }
+    } catch (e) {}
+  };
+  pixStatusTimer = setInterval(conferir, 5000);
+}
+async function pedirPix(url, corpo, headers, box, aoPagar, acaoCpf) {
+  box.innerHTML = `<div class="pix-status"><span class="pix-pulso"></span> Gerando seu PIX…</div>`;
+  try {
+    const res = await fetch(url, { method: 'POST', headers, cache: 'no-cache', body: JSON.stringify(corpo) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (j.codigo === 'cpf') { box.innerHTML = htmlPedirCpf(j.error, acaoCpf); return; }
+      if (j.codigo === 'ja_pago') { box.innerHTML = `<div class="pix-ok">✅ ${escapeHtml(j.error)}</div>`; if (aoPagar) setTimeout(aoPagar, 2500); return; }
+      box.innerHTML = `<div class="venc-pagar-obs" style="color:var(--bad, #ef4444);">${escapeHtml(j.error || 'Não foi possível gerar o PIX.')}</div>`;
+      return;
+    }
+    renderPixGerado(box, j, aoPagar);
+  } catch (e) {
+    box.innerHTML = `<div class="venc-pagar-obs" style="color:var(--bad, #ef4444);">Sem conexão com o servidor. Tente de novo em alguns segundos.</div>`;
+  }
+}
+function cpfDoBox(box) { const i = box && box.querySelector('.pix-cpf-input'); return i ? i.value : undefined; }
+// Aluno logado (card de vencimento)
+function gerarPixRenovacao() {
+  const box = document.getElementById('pixAutoBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/cobranca-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'gerarPixRenovacao()');
+}
+// Plano vencido: o login mostra a opção de renovar e entrar na hora
+function mostrarRenovarNoLogin(user, pass) {
+  const box = document.getElementById('renovarLoginBox');
+  if (!box) return;
+  mostrarRenovarNoLogin.dados = { user, pass };
+  box.innerHTML = `<div class="venc-box venc-vencido" style="margin-top:12px;">
+    <div class="venc-topo"><span>⚡ Renove agora com PIX</span></div>
+    <div class="venc-pagar-obs" style="margin-top:4px;">Pagou, o acesso volta na hora — sem precisar mandar comprovante.</div>
+    <div id="pixLoginBox"><button type="button" class="pix-gerar" onclick="gerarPixNoLogin()">Gerar meu PIX</button></div>
+  </div>`;
+}
+function gerarPixNoLogin() {
+  const box = document.getElementById('pixLoginBox');
+  const d = mostrarRenovarNoLogin.dados || {};
+  if (!box || !d.user) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/renovar-pix`, { codigo: d.user, senha: d.pass, ...(cpf ? { cpf } : {}) }, { 'Content-Type': 'application/json' }, box, () => {
+    const btn = document.getElementById('btnLoginSubmit');
+    if (btn) btn.click();
+  }, 'gerarPixNoLogin()');
+}
+
 async function copiarChavePix(btn) {
   const chave = chavePixTexto();
   try { await navigator.clipboard.writeText(chave); }
@@ -1455,8 +1551,9 @@ async function ativarAvisosPush() {
 }
 // Notificação tocada: abre a aba certa (app.html?aba=feedback, treino, dieta, plano)
 function abrirAbaDoLink() {
-  const aba = new URLSearchParams(location.search).get('aba');
-  if (!aba) return;
+  const aba = ABA_DO_LINK;
+  if (!aba || abrirAbaDoLink.feito) return;
+  abrirAbaDoLink.feito = true;
   if (aba === 'plano') {
     const el = document.getElementById('billingInfo');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
