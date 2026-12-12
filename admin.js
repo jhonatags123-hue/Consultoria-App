@@ -73,6 +73,34 @@ function sanitizeExKey(nome) {
   return nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, '');
 }
 
+// Check-ins pós-treino do aluno (sono, energia, esforço, dor)
+function checkinsTreinoHtml() {
+  const lista = ((currentStudentData && currentStudentData.checkins_treino) || []).slice(-8).reverse();
+  if (!lista.length) return '';
+  const TXT = { sono: { ruim: ['😴 Dormiu mal', '#ef4444'], medio: ['😐 Sono médio', '#f59e0b'], bom: ['😃 Dormiu bem', '#22c55e'] },
+    energia: { baixa: ['🪫 Energia baixa', '#ef4444'], normal: ['🔋 Energia normal', '#a3a3a3'], alta: ['⚡ Energia alta', '#22c55e'] },
+    esforco: { leve: ['🪶 Treino leve', '#60a5fa'], bom: ['👌 Na medida', '#22c55e'], pesado: ['🥵 Pesado demais', '#ef4444'] },
+    dor: { nao: ['✅ Sem dor', '#22c55e'], sim: ['🤕 Sentiu dor', '#ef4444'] } };
+  const chip = (t, cor) => `<span style="display:inline-block; font-size:11px; padding:2px 7px; margin:2px 4px 0 0; border-radius:999px; border:1px solid ${cor}; color:${cor};">${escapeHtml(t)}</span>`;
+  const linhas = lista.map((c, i) => {
+    const d = new Date(c.em);
+    const quando = isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    let chips = ['sono', 'energia', 'esforco', 'dor'].filter(k => c[k] && TXT[k][c[k]]).map(k => chip(...TXT[k][c[k]])).join('');
+    if (c.dor === 'sim' && c.dor_onde) chips += `<div style="font-size:11.5px; color:#ef4444; margin-top:3px;">📍 ${escapeHtml(c.dor_onde)}</div>`;
+    const obs = c.obs ? `<div style="font-size:11.5px; color:var(--text, #fff); margin-top:3px;">💬 ${escapeHtml(c.obs)}</div>` : '';
+    return `<div style="padding:7px 0; ${i ? 'border-top:1px dashed var(--border);' : ''}">
+      <div style="font-size:11px; color:var(--muted);"><b>${escapeHtml(quando)}</b>${c.treino ? ' • ' + escapeHtml(c.treino) : ''}</div>${chips}${obs}</div>`;
+  }).join('');
+  const u = lista[0];
+  const alerta = u.dor === 'sim' || u.sono === 'ruim' || u.energia === 'baixa' || u.esforco === 'pesado';
+  return `<details ${alerta ? 'open' : ''} style="background:#100305; border:1px solid ${alerta ? '#ef4444' : 'var(--border)'}; border-radius:10px; padding:12px;">
+    <summary style="cursor:pointer; font-weight:800; color:${alerta ? '#ef4444' : 'var(--gold)'}; font-size:13px; outline:none;">
+      🩺 COMO O ALUNO ESTÁ CHEGANDO${alerta ? ' — ATENÇÃO NO ÚLTIMO TREINO' : ''} (${lista.length})
+    </summary>
+    <div style="margin-top:8px;">${linhas}</div>
+  </details>`;
+}
+
 // Notas que o aluno escreveu no exercício (padrão = sempre; semana = até o domingo)
 function notasAlunoHtml(nomeEx) {
   const todas = (currentStudentData && currentStudentData.notas_exercicios) || {};
@@ -1497,6 +1525,7 @@ function renderResumoVisaoGeral() {
 
   container.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+      ${checkinsTreinoHtml()}
       <details style="background:#100305; border:1px solid var(--border); border-radius:10px; padding:12px;">
         <summary style="cursor:pointer; font-weight:800; color:var(--gold); font-size:13px; outline:none;">
           🏋️ PROTOCOLO DE TREINAMENTO (CLIQUE PARA EXPANDIR)
