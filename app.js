@@ -25,6 +25,8 @@ function opcoesPlanosHtml(filtroTipo, selecionado) {
 
 let currentData = null;
 let loggedUserCode = "";
+// Aba pedida pelo link da notificação/mensagem (?aba=plano, feedback...). Guardada antes do login limpar a URL.
+const ABA_DO_LINK = new URLSearchParams(location.search).get('aba');
 let autoSaveTimer = null;
 let currentTreinoDayIdx = 0;
 let activeAlunoDietAbaIndex = null;
@@ -813,8 +815,10 @@ async function handleLogin(e) {
         errorDiv.classList.remove('hidden');
         btn.textContent = "Entrar";
         btn.disabled = false;
+        if (res.status === 402 && result.podeRenovar) mostrarRenovarNoLogin(user, pass, !!result.podeAssinar);
         return;
       }
+      const boxRenov = document.getElementById('renovarLoginBox'); if (boxRenov) boxRenov.innerHTML = '';
 
       localStorage.setItem('logged_user', user);
       localStorage.setItem('aluno_token', result.token);
@@ -1061,6 +1065,146 @@ function calcularDiasRestantes(dataExpiracaoStr, diaVencimentoFallback = 7, isen
   return { dias, dataFormatada, data: targetDate };
 }
 
+// Valor da renovação + chave PIX com botão de copiar (aparece quando faltam 7 dias ou menos)
+function blocoPagamentoRenovacao(data) {
+  if (typeof valoresRenovacao !== 'function') return '';
+  const v = valoresRenovacao(data);
+  const linhas = v.linhas.map(l => `<div class="venc-linha"><span>${escapeHtml(l.rotulo)}</span><b>${escapeHtml(l.valor)}</b></div>`).join('');
+  const recorrente = data.forma_pagamento === 'recorrente' && data.proxima_cobranca;
+  const assin = data.assinatura_pix && data.assinatura_pix.status === 'ATIVA';
+  const debito = assin && data.assinatura_pix.autorizacao_status === 'ACTIVE';
+  const podeAssinar = !recorrente && !assin && v.detalhe === 'mensalidade' && v.principal >= 5;
+  let opcoes = '';
+  if (debito) {
+    opcoes = `<div class="assin-dica" style="margin-top:8px;">🔁 <b>Pix Automático ligado:</b> a mensalidade sai sozinha no vencimento. Você não precisa fazer nada. 💪</div>`;
+  } else if (podeAssinar) {
+    opcoes = `<div class="venc-pagar-tit" style="margin-top:8px;">⚡ Como você quer renovar?</div>
+      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">⚡ Pagar só este mês — ${escapeHtml(formatarReais(v.principal))}</button>
+      <button type="button" class="pix-gerar pix-opcao-assin" onclick="ligarAssinaturaNoRenovar()">🔁 Pix automático — todo mês sozinho</button>
+      <div class="venc-pagar-obs">No Pix automático você paga este mês agora e, no app do banco, autoriza os próximos. O acesso nunca pausa e dá pra desligar quando quiser.</div>`;
+  } else {
+    opcoes = `<div class="venc-pagar-tit" style="margin-top:8px;">⚡ ${assin ? 'Pagar a mensalidade' : 'PIX automático'} — libera na hora</div>
+      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">Gerar meu PIX</button>`;
+  }
+  return `<div class="venc-pagar">
+    ${linhas ? `<div class="venc-pagar-tit">💰 Valor a pagar</div>${linhas}` : ''}
+    ${recorrente ? '' : `<div class="pix-auto" id="pixAutoBox">${opcoes}</div>`}
+    <div class="venc-pagar-tit" style="margin-top:10px;">🔑 ${recorrente ? 'Chave PIX (celular)' : 'Ou pague na chave PIX (aí me manda o comprovante)'}</div>
+    <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
+    <div class="venc-pagar-obs">Pagando na chave, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
+  </div>`;
+}
+/* ---------- PIX AUTOMÁTICO (Asaas): gera, mostra o QR e espera cair ---------- */
+let pixStatusTimer = null;
+function htmlPedirCpf(msg, acao) {
+  return `<div class="pix-cpf">
+    <div class="venc-pagar-obs" style="margin:6px 0;">${escapeHtml(msg)}</div>
+    <input type="text" inputmode="numeric" maxlength="14" placeholder="Seu CPF (só números)" class="input-field pix-cpf-input">
+    <button type="button" class="pix-gerar" onclick="${acao}">Gerar meu PIX</button>
+  </div>`;
+}
+function renderPixGerado(box, r, aoPagar) {
+  const venc = String(r.vencimento || '').split('-').reverse().slice(0, 2).join('/');
+  box.innerHTML = `
+    <div class="venc-pagar-tit" style="margin-top:8px;">⚡ PIX de ${escapeHtml(formatarReais(r.valor))}${r.periodo === 'mensal' ? ' (mensalidade)' : ''}</div>
+    ${r.qrImagem ? `<img class="pix-qr" alt="QR Code do PIX" src="data:image/png;base64,${r.qrImagem}">` : ''}
+    <button type="button" class="pix-gerar" data-copia>📋 Copiar código PIX (Copia e Cola)</button>
+    <div class="venc-pagar-obs">Abra o app do seu banco → PIX → <b>Copia e Cola</b> (ou leia o QR Code). ${venc ? (r.assinatura ? `Vence em ${venc}.` : `Vale até ${venc}.`) : ''}</div>
+    ${r.assinatura && r.assinatura.debito !== 'ACTIVE' ? `<div class="assin-dica">🔁 Depois de pagar, o app do banco pode perguntar se você quer ativar o <b>Pix Automático</b>. Toque em <b>Autorizar</b> e os próximos meses saem sozinhos.</div>` : ''}
+    <div class="pix-status"><span class="pix-pulso"></span> Aguardando o pagamento… o acesso libera sozinho.</div>`;
+  box.querySelector('[data-copia]').onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(r.copiaECola); }
+    catch (err) { const t = document.createElement('textarea'); t.value = r.copiaECola; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e2) {} t.remove(); }
+    b.textContent = '✅ Código copiado! Agora cole no app do banco';
+    setTimeout(() => { b.textContent = '📋 Copiar código PIX (Copia e Cola)'; }, 4000);
+  };
+  if (pixStatusTimer) clearInterval(pixStatusTimer);
+  const inicio = Date.now();
+  const conferir = async () => {
+    if (Date.now() - inicio > 30 * 60 * 1000) { clearInterval(pixStatusTimer); return; }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/cobranca-pix/status`, { headers: { Authorization: 'Bearer ' + r.statusToken }, cache: 'no-cache' });
+      const j = await res.json().catch(() => ({}));
+      if (j.pago) {
+        clearInterval(pixStatusTimer);
+        const ate = String(j.data_expiracao || '').split('T')[0].split('-').reverse().join('/');
+        box.innerHTML = `<div class="pix-ok">✅ <b>Pagamento confirmado!</b><br>Seu plano está liberado${ate ? ` até <b>${ate}</b>` : ''}. Valeu! 💪</div>`;
+        if (aoPagar) setTimeout(aoPagar, 2500);
+      }
+    } catch (e) {}
+  };
+  pixStatusTimer = setInterval(conferir, 5000);
+}
+async function pedirPix(url, corpo, headers, box, aoPagar, acaoCpf) {
+  box.innerHTML = `<div class="pix-status"><span class="pix-pulso"></span> Gerando seu PIX…</div>`;
+  try {
+    const res = await fetch(url, { method: 'POST', headers, cache: 'no-cache', body: JSON.stringify(corpo) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (j.codigo === 'cpf') { box.innerHTML = htmlPedirCpf(j.error, acaoCpf); return; }
+      if (j.codigo === 'ja_pago') { box.innerHTML = `<div class="pix-ok">✅ ${escapeHtml(j.error)}</div>`; if (aoPagar) setTimeout(aoPagar, 2500); return; }
+      box.innerHTML = `<div class="venc-pagar-obs" style="color:var(--bad, #ef4444);">${escapeHtml(j.error || 'Não foi possível gerar o PIX.')}</div>`;
+      return;
+    }
+    renderPixGerado(box, j, aoPagar);
+  } catch (e) {
+    box.innerHTML = `<div class="venc-pagar-obs" style="color:var(--bad, #ef4444);">Sem conexão com o servidor. Tente de novo em alguns segundos.</div>`;
+  }
+}
+function cpfDoBox(box) { const i = box && box.querySelector('.pix-cpf-input'); return i ? i.value : undefined; }
+// Aluno logado (card de vencimento)
+function gerarPixRenovacao() {
+  const box = document.getElementById('pixAutoBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/cobranca-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'gerarPixRenovacao()');
+}
+// Renovar ligando o Pix automático (a 1ª já é a deste mês)
+function ligarAssinaturaNoRenovar() {
+  const box = document.getElementById('pixAutoBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/assinatura-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'ligarAssinaturaNoRenovar()');
+}
+// Plano vencido: o login mostra a opção de renovar e entrar na hora
+function mostrarRenovarNoLogin(user, pass, podeAssinar) {
+  const box = document.getElementById('renovarLoginBox');
+  if (!box) return;
+  mostrarRenovarNoLogin.dados = { user, pass };
+  box.innerHTML = `<div class="venc-box venc-vencido" style="margin-top:12px;">
+    <div class="venc-topo"><span>⚡ Renove agora com PIX</span></div>
+    <div class="venc-pagar-obs" style="margin-top:4px;">Pagou, o acesso volta na hora — sem precisar mandar comprovante.</div>
+    <div id="pixLoginBox">${podeAssinar
+      ? `<button type="button" class="pix-gerar" onclick="gerarPixNoLogin(false)">⚡ Pagar só este mês</button>
+         <button type="button" class="pix-gerar pix-opcao-assin" onclick="gerarPixNoLogin(true)">🔁 Pix automático — todo mês sozinho</button>
+         <div class="venc-pagar-obs">No Pix automático você paga este mês agora e, no app do banco, autoriza os próximos. Dá pra desligar quando quiser.</div>`
+      : `<button type="button" class="pix-gerar" onclick="gerarPixNoLogin(false)">Gerar meu PIX</button>`}</div>
+  </div>`;
+}
+function gerarPixNoLogin(assinar) {
+  const box = document.getElementById('pixLoginBox');
+  const d = mostrarRenovarNoLogin.dados || {};
+  if (!box || !d.user) return;
+  if (typeof assinar === 'boolean') gerarPixNoLogin.assinar = assinar;
+  const comAssinatura = !!gerarPixNoLogin.assinar;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/${comAssinatura ? 'renovar-assinatura' : 'renovar-pix'}`, { codigo: d.user, senha: d.pass, ...(cpf ? { cpf } : {}) }, { 'Content-Type': 'application/json' }, box, () => {
+    const btn = document.getElementById('btnLoginSubmit');
+    if (btn) btn.click();
+  }, 'gerarPixNoLogin()');
+}
+
+async function copiarChavePix(btn) {
+  const chave = chavePixTexto();
+  try { await navigator.clipboard.writeText(chave); }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = chave; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e2) {} t.remove();
+  }
+  if (btn) { btn.textContent = '✅ Copiada'; setTimeout(() => { btn.textContent = '📋 Copiar'; }, 2000); }
+}
+
 function renderVencimentoPlano(data) {
   const box = document.getElementById('billingInfo');
   if (!box) return;
@@ -1103,8 +1247,71 @@ function renderVencimentoPlano(data) {
       <div class="venc-topo"><span>${texto}</span><small>${info.dias > 0 ? info.dataFormatada : ''}</small></div>
       ${pct !== null && info.dias > 0 ? `<div class="venc-barra"><div style="width:${pct}%"></div></div>` : ''}
       <div class="venc-plano">${escapeHtml(nomePlano)}</div>
-      ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar meu plano</a>` : ''}
+      ${info.dias <= 7 ? blocoPagamentoRenovacao(data) : ''}
+      ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar / enviar comprovante</a>` : ''}
+      <div id="assinaturaBox"></div>
     </div>`;
+  if (!(data.forma_pagamento === 'recorrente' && data.proxima_cobranca)) carregarAssinaturaPix();
+}
+
+/* ---------- MENSALIDADE AUTOMÁTICA (assinatura PIX mensal + Pix Automático do banco) ---------- */
+async function carregarAssinaturaPix() {
+  const box = document.getElementById('assinaturaBox');
+  if (!box) return;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/assinatura-pix/status`, { method: 'POST', headers: authHeaders(), cache: 'no-cache', body: '{}' });
+    if (!res.ok) return;
+    renderAssinaturaPix(await res.json());
+  } catch (e) {}
+}
+function renderAssinaturaPix(j) {
+  const box = document.getElementById('assinaturaBox');
+  if (!box) return;
+  const a = j && j.assinatura && j.assinatura.status === 'ATIVA' ? j.assinatura : null;
+  if (!a && !(j && j.disponivel)) { box.innerHTML = ''; return; }
+  const noRenovar = !!document.querySelector('#pixAutoBox');
+  // Faltando poucos dias, a escolha (só este mês ou Pix automático) já aparece no bloco de renovação
+  if (!a && noRenovar) { box.innerHTML = ''; return; }
+  const valor = escapeHtml(formatarReais(a ? a.valor : j.valor));
+  if (!a) {
+    box.innerHTML = `<div class="venc-pagar assin-box">
+      <div class="venc-pagar-tit">🔁 Mensalidade automática</div>
+      <div class="assin-txt">Pague <b>${valor}/mês</b> sem precisar lembrar: você paga a 1ª pelo app e, no app do banco, aceita o <b>Pix Automático</b>. Nos próximos meses sai sozinho e o acesso nunca pausa.</div>
+      <div id="assinPixBox"><button type="button" class="pix-gerar" onclick="ligarAssinaturaPix()">🔁 Ligar mensalidade automática</button></div>
+      <div class="venc-pagar-obs">Sem custo extra pra você. Dá pra desligar o débito automático quando quiser, aqui ou no app do banco.</div>
+    </div>`;
+    return;
+  }
+  const debito = a.debito === 'ACTIVE';
+  box.innerHTML = `<div class="venc-pagar assin-box ${debito ? 'assin-on' : ''}">
+    <div class="venc-pagar-tit">🔁 Mensalidade automática ${debito ? '— ligada ✅' : ''}</div>
+    <div class="assin-txt">${debito
+      ? `<b>${valor}</b> sai sozinho todo mês pelo <b>Pix Automático</b> do seu banco. Você não precisa fazer nada. 💪`
+      : `Todo mês a mensalidade de <b>${valor}</b> aparece aqui pra pagar com PIX (libera na hora).<br><small>Dica: ao pagar, aceite o <b>Pix Automático</b> no app do banco e nunca mais precisa lembrar.</small>`}</div>
+    ${debito || noRenovar ? '' : `<div id="assinPixBox"><button type="button" class="pix-gerar" onclick="pagarMensalidadeAssinatura()">⚡ Ver / pagar a mensalidade</button></div>`}
+    <button type="button" class="assin-desligar" onclick="desligarAssinaturaPix(this)">Desligar mensalidade automática</button>
+  </div>`;
+}
+function ligarAssinaturaPix() {
+  const box = document.getElementById('assinPixBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/assinatura-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'ligarAssinaturaPix()');
+}
+function pagarMensalidadeAssinatura() {
+  const box = document.getElementById('assinPixBox');
+  if (!box) return;
+  pedirPix(`${BACKEND_URL}/api/aluno/cobranca-pix`, {}, authHeaders(), box, () => location.reload(), 'pagarMensalidadeAssinatura()');
+}
+async function desligarAssinaturaPix(btn) {
+  if (!confirm('Desligar a mensalidade automática? Seu acesso continua até o vencimento atual. Depois, é só pagar pelo app quando vencer.')) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Desligando…'; }
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/assinatura-pix/cancelar`, { method: 'POST', headers: authHeaders(), cache: 'no-cache', body: '{}' });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(j.error || 'Não consegui desligar agora.'); if (btn) { btn.disabled = false; btn.textContent = 'Desligar mensalidade automática'; } return; }
+    carregarAssinaturaPix();
+  } catch (e) { alert('Sem conexão. Tente de novo.'); if (btn) { btn.disabled = false; btn.textContent = 'Desligar mensalidade automática'; } }
 }
 
 /* -------------------------------------------------------------
@@ -1325,6 +1532,128 @@ function loadStudentData(data) {
   setupSwipeNavigation();
 
   showTab('treino');
+  renderAvisosPush();
+  abrirAbaDoLink();
+}
+
+/* -------------------------------------------------------------
+   AVISOS NO CELULAR (notificações do app)
+------------------------------------------------------------- */
+const AVISOS_ADIAR_KEY = 'avisos_push_adiado_ate';
+function suportaPush() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function ehIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function estaInstalado() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function base64ParaUint8(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+async function inscricaoAtual() {
+  if (!suportaPush()) return null;
+  const reg = await navigator.serviceWorker.getRegistration('sw.js').catch(() => null) || await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (!reg) return null;
+  return reg.pushManager.getSubscription().catch(() => null);
+}
+function nomeAparelho() {
+  const ua = navigator.userAgent;
+  if (/iphone/i.test(ua)) return 'iPhone';
+  if (/ipad/i.test(ua)) return 'iPad';
+  if (/android/i.test(ua)) return 'Android';
+  if (/windows/i.test(ua)) return 'Windows';
+  if (/mac/i.test(ua)) return 'Mac';
+  return 'Navegador';
+}
+async function enviarInscricao(sub, boasVindas) {
+  const res = await fetch(`${BACKEND_URL}/api/aluno/push/inscrever`, { method: 'POST', headers: authHeaders(), cache: 'no-cache',
+    body: JSON.stringify({ inscricao: sub.toJSON ? sub.toJSON() : sub, aparelho: nomeAparelho(), boasVindas: !!boasVindas }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || 'Não foi possível ativar.');
+  try { localStorage.setItem('avisos_push_sync', new Date().toISOString().slice(0, 10)); } catch (e) {}
+}
+async function renderAvisosPush() {
+  const box = document.getElementById('avisosPushBox');
+  if (!box) return;
+  box.innerHTML = '';
+  let adiado = 0; try { adiado = parseInt(localStorage.getItem(AVISOS_ADIAR_KEY) || '0', 10); } catch (e) {}
+  const card = (conteudo) => { box.innerHTML = `<div class="avisos-card">${conteudo}</div>`; };
+
+  if (!suportaPush()) {
+    if (ehIOS() && !estaInstalado() && Date.now() > adiado) {
+      card(`<div class="avisos-tit">🔔 Quer receber avisos no iPhone?</div>
+        <div class="avisos-txt">No iPhone os avisos só funcionam com o app na tela inicial:<br>
+        1. Toque em <b>Compartilhar</b> <span style="font-size:15px;">⬆️</span> no Safari<br>
+        2. Toque em <b>Adicionar à Tela de Início</b><br>
+        3. Abra o app pelo ícone novo e ative os avisos aqui.</div>
+        <div class="avisos-acoes"><button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Agora não</button></div>`);
+    }
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    if (Date.now() > adiado) card(`<div class="avisos-tit">🔕 Avisos bloqueados</div>
+      <div class="avisos-txt">Você bloqueou as notificações deste app. Para receber as respostas do personal e os lembretes, libere nas configurações do celular (Notificações → Jhonata Personal).</div>
+      <div class="avisos-acoes"><button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Ok</button></div>`);
+    return;
+  }
+  const sub = Notification.permission === 'granted' ? await inscricaoAtual() : null;
+  if (sub) {
+    // Já ativado: reenvia 1x por dia para o servidor (caso o aparelho tenha mudado de chave)
+    let ult = ''; try { ult = localStorage.getItem('avisos_push_sync') || ''; } catch (e) {}
+    if (ult !== new Date().toISOString().slice(0, 10)) enviarInscricao(sub, false).catch(() => {});
+    return;
+  }
+  if (Date.now() < adiado) return;
+  card(`<div class="avisos-tit">🔔 Ative os avisos do app</div>
+    <div class="avisos-txt">Receba no celular quando o Jhonata responder, quando seu treino for atualizado e os lembretes do seu plano.</div>
+    <div class="avisos-acoes">
+      <button type="button" class="avisos-ativar" id="btnAtivarAvisos" onclick="ativarAvisosPush()">Ativar avisos</button>
+      <button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Agora não</button>
+    </div>`);
+}
+function adiarAvisosPush() {
+  try { localStorage.setItem(AVISOS_ADIAR_KEY, String(Date.now() + 5 * 86400000)); } catch (e) {}
+  const box = document.getElementById('avisosPushBox'); if (box) box.innerHTML = '';
+}
+async function ativarAvisosPush() {
+  const btn = document.getElementById('btnAtivarAvisos');
+  if (btn) { btn.disabled = true; btn.textContent = 'Ativando...'; }
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { renderAvisosPush(); return; }
+    const rk = await fetch(`${BACKEND_URL}/api/push/chave`, { cache: 'no-cache' });
+    const { publicKey } = await rk.json();
+    if (!publicKey) throw new Error('Avisos indisponíveis agora. Tente mais tarde.');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ParaUint8(publicKey) });
+    await enviarInscricao(sub, true);
+    const box = document.getElementById('avisosPushBox');
+    if (box) {
+      box.innerHTML = `<div class="avisos-card avisos-ok"><div class="avisos-tit">✅ Avisos ativados!</div><div class="avisos-txt">Você vai receber uma notificação de teste agora.</div></div>`;
+      setTimeout(() => { box.innerHTML = ''; }, 6000);
+    }
+  } catch (err) {
+    alert(err.message || 'Não foi possível ativar os avisos.');
+    if (btn) { btn.disabled = false; btn.textContent = 'Ativar avisos'; }
+  }
+}
+// Notificação tocada: abre a aba certa (app.html?aba=feedback, treino, dieta, plano)
+function abrirAbaDoLink() {
+  const aba = ABA_DO_LINK;
+  if (!aba || abrirAbaDoLink.feito) return;
+  abrirAbaDoLink.feito = true;
+  if (aba === 'plano') {
+    const el = document.getElementById('billingInfo');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if (['treino', 'dieta', 'feedback', 'corrida'].includes(aba)) {
+    const btn = document.getElementById('btn' + aba.charAt(0).toUpperCase() + aba.slice(1));
+    if (!btn || !btn.classList.contains('hidden')) showTab(aba);
+  }
+  try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])aba=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); } catch (e) {}
+}
+// Registra o service worker cedo (sem pedir permissão) para os avisos já ativados continuarem chegando
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 
 function renderErgogenicosAluno(payloadData) {

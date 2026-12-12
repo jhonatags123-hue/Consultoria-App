@@ -250,7 +250,7 @@
       }
 
       if (!isento && venc.dias <= DIAS_VENCIMENTO && venc.dias > -30 && !estaFeito('vencimento', codigo)) {
-        listas.vencimento.push({ ...base, ordem: venc.dias, dias: venc.dias, data: venc.dataFormatada,
+        listas.vencimento.push({ ...base, aluno: d, ordem: venc.dias, dias: venc.dias, data: venc.dataFormatada,
           detalhe: venc.dias > 0 ? `Vence em ${venc.dias} dia${venc.dias !== 1 ? 's' : ''} (${venc.dataFormatada})` : `Venceu em ${venc.dataFormatada}` });
       }
     });
@@ -262,9 +262,8 @@
   const MSG = {
     sumido: (n) => `Fala ${primeiroNome(n)}, tudo certo? Vi que você não registrou treino nos últimos dias. Aconteceu alguma coisa? Me conta pra gente ajustar o que for preciso — o resultado vem da constância! 💪`,
     fotos: (n) => `Fala ${primeiroNome(n)}! 📸 Chegou a hora de atualizar suas fotos pra eu avaliar sua evolução. Manda pelo app, na aba Feedback: frente, costas e lado, com a mesma luz e de preferência pela manhã.`,
-    vencimento: (n, it) => it.dias > 0
-      ? `Fala ${primeiroNome(n)}! Passando pra avisar que seu plano vence em ${it.dias} dia${it.dias !== 1 ? 's' : ''} (${it.data}). Bora renovar pra não perder o ritmo? Te mando as opções por aqui. 💪`
-      : `Fala ${primeiroNome(n)}! Seu plano venceu em ${it.data}. Quer renovar pra gente continuar sua evolução? Te mando as opções por aqui. 💪`
+    // Mensagem completa (valor + chave PIX + prazo) vem de planos.js
+    vencimento: (n, it) => mensagemCobrancaWhats(Object.assign({ clientName: n }, it.aluno || {}), { dias: it.dias, dataFormatada: it.data })
   };
 
   /* ---------------- TELA: CENTRAL DA SEMANA ---------------- */
@@ -380,7 +379,7 @@
         ${bloco('fotos', '📸', 'Hora das fotos', `Sem enviar fotos há mais de ${DIAS_FOTOS} dias.`, L.fotos,
           it => bWhats(it, 'fotos', '📲 Pedir no WhatsApp') + `<button type="button" class="btn btn-soft sm" data-acao="fotosApp">📱 Pedir no app</button>`, 'Fotos em dia.')}
         ${bloco('vencimento', '📅', 'Renovações', `Vencem nos próximos ${DIAS_VENCIMENTO} dias ou já venceram.`, L.vencimento,
-          it => bWhats(it, 'vencimento', '📲 Mandar renovação') + bAbrir(it, 'cadastro', 'Abrir'), 'Nenhuma renovação próxima.')}
+          it => bWhats(it, 'vencimento', '📲 Cobrar no WhatsApp') + `<button type="button" class="btn btn-soft sm" data-acao="pushCobranca">🔔 Avisar no app</button>` + bAbrir(it, 'cadastro', 'Abrir'), 'Nenhuma renovação próxima.')}
         ${bloco('semTreino', '🆕', 'Sem treino montado', 'Alunos ativos com o treino ainda vazio.', L.semTreino,
           it => bAbrir(it, 'treino', '🏋️ Montar treino'), 'Todos com treino. ✅')}
       </div>

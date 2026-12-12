@@ -110,3 +110,68 @@ function formasPagamentoPlano(plano) {
 function linkWhatsApp(mensagem) {
   return 'https://' + 'wa.me/' + WHATSAPP_NUMERO + '?text=' + encodeURIComponent(mensagem);
 }
+
+/* ---------------- COBRANÇA: valor, chave PIX e mensagem pronta ---------------- */
+// Chave PIX do jeito que a pessoa lê e copia (celular sem o 55 na frente)
+function chavePixTexto() {
+  const k = String(CHAVE_PIX || '');
+  return /^55\d{10,11}$/.test(k) ? k.slice(2) : k;
+}
+function chavePixLegivel() {
+  const k = chavePixTexto();
+  if (/^\d{11}$/.test(k)) return `(${k.slice(0, 2)}) ${k.slice(2, 7)}-${k.slice(7)}`;
+  return k;
+}
+function numeroPreco(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v || '').replace(/[^\d,.-]/g, '');
+  const n = parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+  return isNaN(n) ? 0 : n;
+}
+// Quanto ESTE aluno paga (um valor só, o do plano dele):
+// 1) valor da mensalidade cadastrado no admin (ex.: anual de R$ 50/mês → R$ 50)
+// 2) se não tiver, o valor do último pagamento confirmado dele
+// 3) se não tiver nenhum dos dois, o preço do plano no PIX
+function valoresRenovacao(dados) {
+  const d = dados || {};
+  const p = d.payload || {};
+  const pega = (k) => d[k] ?? p[k];
+  const mensal = numeroPreco(pega('valor_mensalidade') ?? pega('valorMensal') ?? (d.dadosAnamnese && d.dadosAnamnese.valor_mensalidade) ?? 0);
+  const ultimo = pega('ultimo_pagamento') || {};
+  const tipo = String(pega('tipoConsultoria') || (d.dadosAnamnese && d.dadosAnamnese.tipoConsultoria) || '').toUpperCase();
+  const plano = (typeof PLANOS !== 'undefined' && PLANOS[tipo]) || null;
+  const nome = plano ? plano.nome : (pega('apenasTreino') ? 'Consultoria de Treino' : 'Consultoria');
+  let principal = 0, rotulo = '', detalhe = '';
+  if (mensal > 0) { principal = mensal; rotulo = 'Mensalidade'; detalhe = 'mensalidade'; }
+  else if (numeroPreco(ultimo.valor) > 0) { principal = numeroPreco(ultimo.valor); rotulo = 'Valor'; }
+  else if (plano && plano.pix) { principal = plano.pix; rotulo = 'Valor no PIX'; detalhe = 'no PIX'; }
+  const linhas = principal ? [{ rotulo, valor: formatarReais(principal) }] : [];
+  return { nome, linhas, principal, detalhe, plano };
+}
+// Mensagem curta de cobrança/renovação para o WhatsApp: plano, prazo, valor e chave PIX
+// info = { dias, dataFormatada } (dias <= 0 = vencido)
+function mensagemCobrancaWhats(dados, info) {
+  const d = dados || {};
+  const nomeCompleto = String(d.clientName || d.nome || (d.payload && d.payload.clientName) || '').trim();
+  const primeiro = nomeCompleto.split(/\s+/)[0] || 'tudo bem';
+  const v = valoresRenovacao(d);
+  const dias = Number(info && info.dias);
+  const data = String((info && info.dataFormatada) || '').split('/').slice(0, 2).join('/');
+  let situacao;
+  if (!isNaN(dias) && dias > 1) situacao = `vence em *${dias} dias*${data ? ` (${data})` : ''}`;
+  else if (dias === 1) situacao = `vence *amanhã*${data ? ` (${data})` : ''}`;
+  else if (dias === 0) situacao = 'vence *hoje*';
+  else situacao = `venceu${data ? ` em *${data}*` : ''}`;
+  const valor = v.principal ? `💰 Valor: *${formatarReais(v.principal)}*${v.detalhe ? ` (${v.detalhe})` : ''}\n` : '';
+  return `Oi, *${primeiro}*! Tudo bem? 😊
+
+O seu plano *${v.nome}* ${situacao}.
+
+${valor}
+⚡ *Pague pelo app e o acesso libera na hora:*
+https://jhonataconsultoria.com.br/app.html?aba=plano
+
+🔑 Ou na chave PIX: *${chavePixTexto()}* (aí me manda o comprovante)
+
+Abraço! 💪`;
+}

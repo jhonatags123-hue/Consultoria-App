@@ -179,13 +179,13 @@ async function abrirPainelMensagensVencimentoProximo() {
   alunosNotificar.forEach(aluno => {
     const nome = aluno.clientName || aluno.nome || aluno.codigo || "Aluno";
     const codigo = aluno.codigo || '';
-    const valor = extrairPrecoAlunoFin(aluno);
-    const valorFmt = valor > 0 ? `R$ ${valor.toFixed(2).replace('.', ',')}` : "valor a combinar";
+    const vr = valoresRenovacao(aluno);
+    const valorFmt = vr.principal > 0 ? formatarReais(vr.principal) : "valor a combinar";
     
     const foneRaw = aluno.telefone || aluno.whatsapp || aluno.dadosAnamnese?.telefone || aluno.dadosAnamnese?.whatsapp || '';
     const foneClean = String(foneRaw).replace(/\D/g, '');
 
-    const tipoPlano = aluno.plano || aluno.tipo || (aluno.apenasTreino ? "Treino" : "Consultoria Completa (Treino + Dieta)");
+    const tipoPlano = vr.nome;
 
     let mensagem = '';
     let badgeTexto = '';
@@ -195,34 +195,28 @@ async function abrirPainelMensagensVencimentoProximo() {
       const atraso = Math.abs(aluno.diasRestantes);
       badgeTexto = aluno.diasRestantes === 0 ? "🚨 VENCEU HOJE" : `🚨 VENCIDO HÁ ${atraso} DIA(S)`;
       corBorda = 'var(--accent)';
-      
-      mensagem = `Olá, ${nome}! Tudo bem?\n\nPassando em nome da consultoria para informar que o seu plano de ${tipoPlano} venceu no dia *${aluno.dataFormatada}* (valor: ${valorFmt}).\n\nPara manter seu acesso liberado aos treinos e ao aplicativo sem interrupções, por favor nos envie o comprovante de renovação assim que possível. Tendo qualquer dúvida, estamos à disposição! 💪🔥`;
     } else {
-      let diasExtenso = `${aluno.diasRestantes} dias`;
-      if (aluno.diasRestantes === 1) diasExtenso = "1 dia (amanhã)";
-      else if (aluno.diasRestantes === 2) diasExtenso = "dois dias";
-      else if (aluno.diasRestantes === 3) diasExtenso = "três dias";
-
       badgeTexto = `⏳ VENCE EM ${aluno.diasRestantes} DIA(S)`;
       corBorda = 'var(--gold)';
-
-      mensagem = `Olá, ${nome}! Tudo bem?\n\nPassando em nome da consultoria para lembrar que falta(m) ${diasExtenso} para o vencimento do seu plano de ${tipoPlano} (valor: ${valorFmt}).\n\nQualquer dúvida ou para o envio do comprovante, estamos à disposição. Tenha um ótimo dia!`;
     }
+    // Mensagem completa (valor + chave PIX + prazo) vem de planos.js
+    mensagem = mensagemCobrancaWhats(aluno, { dias: aluno.diasRestantes, dataFormatada: aluno.dataFormatada });
 
     const urlWpp = foneClean 
       ? `https://wa.me/55${foneClean}?text=${encodeURIComponent(mensagem)}` 
       : `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
 
     htmlLista += `
-      <div style="background:#0d0204; border:1px solid ${corBorda}; border-radius:10px; padding:12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
-        <div>
+      <div style="background:#0d0204; border:1px solid ${corBorda}; border-radius:10px; padding:12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:180px;">
           <b style="color:#fff; font-size:14px;">${escapeHtml(nome)}</b> <small style="color:var(--muted)">(@${escapeHtml(codigo)})</small><br>
           <span style="color:${corBorda}; font-size:12px; font-weight:700;">${badgeTexto} (${aluno.dataFormatada})</span><br>
           <small style="color:#60a5fa; font-size:11px; font-weight:600;">Plano: ${escapeHtml(tipoPlano)} (${valorFmt})</small>
         </div>
         <a href="${urlWpp}" target="_blank" class="btn-login" style="width:auto; margin:0; padding:8px 14px; font-size:11px; background:#25d366; color:#000; font-weight:800; text-decoration:none; border-radius:6px; display:inline-flex; align-items:center;">
-          📱 Enviar
+          📱 WhatsApp
         </a>
+        <button type="button" onclick="avisarCobrancaApp('${escapeHtml(codigo)}', this)" ${aluno.push_aparelhos ? '' : 'disabled title="O aluno ainda não ativou os avisos no app"'} style="margin-left:6px; padding:8px 10px; font-size:11px; font-weight:800; border-radius:6px; cursor:pointer; background:transparent; color:var(--gold); border:1px solid var(--gold); ${aluno.push_aparelhos ? '' : 'opacity:.4;'}">🔔 App</button>
       </div>
     `;
   });
@@ -489,38 +483,15 @@ function copiarMensagemCobranca(codigo) {
   const info = calcularDiasRestantesFin(aluno.data_expiracao, aluno.dia_vencimento, aluno.isento, aluno.status_pagamento);
   const stPag = String(aluno.status_pagamento || '').toLowerCase();
   
-  let msg = '';
-  
-  if (info.dias <= 0 || stPag === 'pendente') {
-    msg = 
-`🏋️ *CONSULTORIA JHONATA PERSONAL — AVISO DE COBRANÇA*
-
-Olá, *${nome}*! Tudo bem?
-
-Passando para informar que a sua mensalidade da consultoria venceu no dia *${info.dataFormatada}*.
-
-💰 *Valor:* R$ ${valor.toFixed(2)}
-🔑 *Chave PIX:* ${typeof CHAVE_PIX_DEFAULT !== 'undefined' ? CHAVE_PIX_DEFAULT : '5551990169026'}
-
-Para manter seu acesso liberado aos treinos e ao aplicativo sem interrupções, por favor efetue o pagamento e nos envie o comprovante por aqui. Qualquer dúvida estou à disposição! 💪🔥`;
-  } else {
-    msg = 
-`🏋️ *CONSULTORIA JHONATA PERSONAL — LEMBRETE DE RENOVAÇÃO*
-
-Olá, *${nome}*! Tudo bem?
-
-Seu ciclo atual de consultoria vence em *${info.dias} dia(s)* (no dia *${info.dataFormatada}*).
-
-💰 *Valor:* R$ ${valor.toFixed(2)}
-🔑 *Chave PIX:* ${typeof CHAVE_PIX_DEFAULT !== 'undefined' ? CHAVE_PIX_DEFAULT : '5551990169026'}
-
-Para manter o seu acesso liberado ao app e análise de treinos sem interrupção, favor efetuar o pagamento e enviar o comprovante por aqui! 💪🔥`;
-  }
+  // Mensagem completa (valor + chave PIX + prazo) vem de planos.js
+  const msg = mensagemCobrancaWhats(aluno, info);
 
   const fone = aluno.dadosAnamnese?.telefone ? aluno.dadosAnamnese.telefone.replace(/\D/g, '') : '';
   const urlWpp = fone ? `https://wa.me/55${fone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 
   window.open(urlWpp, '_blank');
+  // Se o aluno ativou os avisos no app, a cobrança chega no celular dele também
+  if (aluno.push_aparelhos && typeof avisarCobrancaApp === 'function') avisarCobrancaApp(codigo);
 }
 
 /* -------------------------------------------------------------

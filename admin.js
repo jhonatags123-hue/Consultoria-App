@@ -1525,6 +1525,8 @@ function renderResumoVisaoGeral() {
 
   container.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+      ${typeof blocoAvisosAlunoHtml === 'function' ? blocoAvisosAlunoHtml() : ''}
+      ${typeof blocoAssinaturaAlunoHtml === 'function' ? blocoAssinaturaAlunoHtml() : ''}
       ${checkinsTreinoHtml()}
       <details style="background:#100305; border:1px solid var(--border); border-radius:10px; padding:12px;">
         <summary style="cursor:pointer; font-weight:800; color:var(--gold); font-size:13px; outline:none;">
