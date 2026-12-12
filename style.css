@@ -487,3 +487,22 @@ h1 { font-weight: 400; letter-spacing: 1px; }
 .aviso-senha { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; background: var(--mark-dim); border: 1px solid var(--mark); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--ink); }
 .aviso-senha b { color: var(--mark); }
 .btn-aviso-senha { background: var(--mark); color: #1a0b02; border: 0; border-radius: 999px; padding: 7px 12px; font-weight: 800; font-size: 12px; cursor: pointer; }
+
+/* Vencimento: valor e chave PIX */
+.venc-pagar { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.venc-pagar-tit { font-size: 11px; font-weight: 800; color: var(--mark); text-transform: uppercase; margin-bottom: 4px; }
+.venc-linha { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink); padding: 2px 0; }
+.venc-linha span { color: var(--ink-dim); }
+.venc-pix { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg); border: 1px dashed var(--mark-dim, var(--line)); border-radius: 8px; padding: 6px 6px 6px 10px; }
+.venc-pix span { font-family: var(--font-mono); font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: .5px; }
+.venc-pix button { padding: 6px 10px; font-size: 12px; font-weight: 800; border-radius: 6px; cursor: pointer; background: var(--mark); color: #1a0b02; border: none; white-space: nowrap; }
+.venc-pagar-obs { font-size: 11px; color: var(--ink-dim); margin-top: 6px; }
+
+/* Card "Ative os avisos" */
+.avisos-card { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--mark-dim, var(--line)); text-align: left; }
+.avisos-card.avisos-ok { border-color: var(--good, #22c55e); }
+.avisos-tit { font-size: 13px; font-weight: 800; color: var(--ink); }
+.avisos-txt { font-size: 12px; color: var(--ink-dim); margin-top: 4px; line-height: 1.5; }
+.avisos-acoes { display: flex; gap: 8px; margin-top: 10px; }
+.avisos-ativar { flex: 1; padding: 9px; font-size: 13px; font-weight: 800; border-radius: 8px; cursor: pointer; background: var(--mark); color: #1a0b02; border: none; }
+.avisos-depois { padding: 9px 12px; font-size: 12px; border-radius: 8px; cursor: pointer; background: transparent; color: var(--ink-dim); border: 1px solid var(--line); }

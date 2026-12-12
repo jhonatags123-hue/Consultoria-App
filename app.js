@@ -1061,6 +1061,28 @@ function calcularDiasRestantes(dataExpiracaoStr, diaVencimentoFallback = 7, isen
   return { dias, dataFormatada, data: targetDate };
 }
 
+// Valor da renovação + chave PIX com botão de copiar (aparece quando faltam 7 dias ou menos)
+function blocoPagamentoRenovacao(data) {
+  if (typeof valoresRenovacao !== 'function') return '';
+  const v = valoresRenovacao(data);
+  const linhas = v.linhas.map(l => `<div class="venc-linha"><span>${escapeHtml(l.rotulo)}</span><b>${escapeHtml(l.valor)}</b></div>`).join('');
+  return `<div class="venc-pagar">
+    ${linhas ? `<div class="venc-pagar-tit">💰 Valor da renovação</div>${linhas}` : ''}
+    <div class="venc-pagar-tit" style="margin-top:8px;">🔑 Chave PIX (celular)</div>
+    <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
+    <div class="venc-pagar-obs">Depois de pagar, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
+  </div>`;
+}
+async function copiarChavePix(btn) {
+  const chave = chavePixTexto();
+  try { await navigator.clipboard.writeText(chave); }
+  catch (e) {
+    const t = document.createElement('textarea'); t.value = chave; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e2) {} t.remove();
+  }
+  if (btn) { btn.textContent = '✅ Copiada'; setTimeout(() => { btn.textContent = '📋 Copiar'; }, 2000); }
+}
+
 function renderVencimentoPlano(data) {
   const box = document.getElementById('billingInfo');
   if (!box) return;
@@ -1103,7 +1125,8 @@ function renderVencimentoPlano(data) {
       <div class="venc-topo"><span>${texto}</span><small>${info.dias > 0 ? info.dataFormatada : ''}</small></div>
       ${pct !== null && info.dias > 0 ? `<div class="venc-barra"><div style="width:${pct}%"></div></div>` : ''}
       <div class="venc-plano">${escapeHtml(nomePlano)}</div>
-      ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar meu plano</a>` : ''}
+      ${info.dias <= 7 ? blocoPagamentoRenovacao(data) : ''}
+      ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar / enviar comprovante</a>` : ''}
     </div>`;
 }
 
@@ -1325,6 +1348,127 @@ function loadStudentData(data) {
   setupSwipeNavigation();
 
   showTab('treino');
+  renderAvisosPush();
+  abrirAbaDoLink();
+}
+
+/* -------------------------------------------------------------
+   AVISOS NO CELULAR (notificações do app)
+------------------------------------------------------------- */
+const AVISOS_ADIAR_KEY = 'avisos_push_adiado_ate';
+function suportaPush() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function ehIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function estaInstalado() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function base64ParaUint8(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+async function inscricaoAtual() {
+  if (!suportaPush()) return null;
+  const reg = await navigator.serviceWorker.getRegistration('sw.js').catch(() => null) || await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (!reg) return null;
+  return reg.pushManager.getSubscription().catch(() => null);
+}
+function nomeAparelho() {
+  const ua = navigator.userAgent;
+  if (/iphone/i.test(ua)) return 'iPhone';
+  if (/ipad/i.test(ua)) return 'iPad';
+  if (/android/i.test(ua)) return 'Android';
+  if (/windows/i.test(ua)) return 'Windows';
+  if (/mac/i.test(ua)) return 'Mac';
+  return 'Navegador';
+}
+async function enviarInscricao(sub, boasVindas) {
+  const res = await fetch(`${BACKEND_URL}/api/aluno/push/inscrever`, { method: 'POST', headers: authHeaders(), cache: 'no-cache',
+    body: JSON.stringify({ inscricao: sub.toJSON ? sub.toJSON() : sub, aparelho: nomeAparelho(), boasVindas: !!boasVindas }) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || 'Não foi possível ativar.');
+  try { localStorage.setItem('avisos_push_sync', new Date().toISOString().slice(0, 10)); } catch (e) {}
+}
+async function renderAvisosPush() {
+  const box = document.getElementById('avisosPushBox');
+  if (!box) return;
+  box.innerHTML = '';
+  let adiado = 0; try { adiado = parseInt(localStorage.getItem(AVISOS_ADIAR_KEY) || '0', 10); } catch (e) {}
+  const card = (conteudo) => { box.innerHTML = `<div class="avisos-card">${conteudo}</div>`; };
+
+  if (!suportaPush()) {
+    if (ehIOS() && !estaInstalado() && Date.now() > adiado) {
+      card(`<div class="avisos-tit">🔔 Quer receber avisos no iPhone?</div>
+        <div class="avisos-txt">No iPhone os avisos só funcionam com o app na tela inicial:<br>
+        1. Toque em <b>Compartilhar</b> <span style="font-size:15px;">⬆️</span> no Safari<br>
+        2. Toque em <b>Adicionar à Tela de Início</b><br>
+        3. Abra o app pelo ícone novo e ative os avisos aqui.</div>
+        <div class="avisos-acoes"><button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Agora não</button></div>`);
+    }
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    if (Date.now() > adiado) card(`<div class="avisos-tit">🔕 Avisos bloqueados</div>
+      <div class="avisos-txt">Você bloqueou as notificações deste app. Para receber as respostas do personal e os lembretes, libere nas configurações do celular (Notificações → Jhonata Personal).</div>
+      <div class="avisos-acoes"><button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Ok</button></div>`);
+    return;
+  }
+  const sub = Notification.permission === 'granted' ? await inscricaoAtual() : null;
+  if (sub) {
+    // Já ativado: reenvia 1x por dia para o servidor (caso o aparelho tenha mudado de chave)
+    let ult = ''; try { ult = localStorage.getItem('avisos_push_sync') || ''; } catch (e) {}
+    if (ult !== new Date().toISOString().slice(0, 10)) enviarInscricao(sub, false).catch(() => {});
+    return;
+  }
+  if (Date.now() < adiado) return;
+  card(`<div class="avisos-tit">🔔 Ative os avisos do app</div>
+    <div class="avisos-txt">Receba no celular quando o Jhonata responder, quando seu treino for atualizado e os lembretes do seu plano.</div>
+    <div class="avisos-acoes">
+      <button type="button" class="avisos-ativar" id="btnAtivarAvisos" onclick="ativarAvisosPush()">Ativar avisos</button>
+      <button type="button" class="avisos-depois" onclick="adiarAvisosPush()">Agora não</button>
+    </div>`);
+}
+function adiarAvisosPush() {
+  try { localStorage.setItem(AVISOS_ADIAR_KEY, String(Date.now() + 5 * 86400000)); } catch (e) {}
+  const box = document.getElementById('avisosPushBox'); if (box) box.innerHTML = '';
+}
+async function ativarAvisosPush() {
+  const btn = document.getElementById('btnAtivarAvisos');
+  if (btn) { btn.disabled = true; btn.textContent = 'Ativando...'; }
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { renderAvisosPush(); return; }
+    const rk = await fetch(`${BACKEND_URL}/api/push/chave`, { cache: 'no-cache' });
+    const { publicKey } = await rk.json();
+    if (!publicKey) throw new Error('Avisos indisponíveis agora. Tente mais tarde.');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ParaUint8(publicKey) });
+    await enviarInscricao(sub, true);
+    const box = document.getElementById('avisosPushBox');
+    if (box) {
+      box.innerHTML = `<div class="avisos-card avisos-ok"><div class="avisos-tit">✅ Avisos ativados!</div><div class="avisos-txt">Você vai receber uma notificação de teste agora.</div></div>`;
+      setTimeout(() => { box.innerHTML = ''; }, 6000);
+    }
+  } catch (err) {
+    alert(err.message || 'Não foi possível ativar os avisos.');
+    if (btn) { btn.disabled = false; btn.textContent = 'Ativar avisos'; }
+  }
+}
+// Notificação tocada: abre a aba certa (app.html?aba=feedback, treino, dieta, plano)
+function abrirAbaDoLink() {
+  const aba = new URLSearchParams(location.search).get('aba');
+  if (!aba) return;
+  if (aba === 'plano') {
+    const el = document.getElementById('billingInfo');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if (['treino', 'dieta', 'feedback', 'corrida'].includes(aba)) {
+    const btn = document.getElementById('btn' + aba.charAt(0).toUpperCase() + aba.slice(1));
+    if (!btn || !btn.classList.contains('hidden')) showTab(aba);
+  }
+  try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])aba=[^&]*&?/, '$1').replace(/[?&]$/, '') + location.hash); } catch (e) {}
+}
+// Registra o service worker cedo (sem pedir permissão) para os avisos já ativados continuarem chegando
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 
 function renderErgogenicosAluno(payloadData) {

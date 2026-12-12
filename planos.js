@@ -110,3 +110,87 @@ function formasPagamentoPlano(plano) {
 function linkWhatsApp(mensagem) {
   return 'https://' + 'wa.me/' + WHATSAPP_NUMERO + '?text=' + encodeURIComponent(mensagem);
 }
+
+/* ---------------- COBRANÇA: valor, chave PIX e mensagem pronta ---------------- */
+// Chave PIX do jeito que a pessoa lê e copia (celular sem o 55 na frente)
+function chavePixTexto() {
+  const k = String(CHAVE_PIX || '');
+  return /^55\d{10,11}$/.test(k) ? k.slice(2) : k;
+}
+function chavePixLegivel() {
+  const k = chavePixTexto();
+  if (/^\d{11}$/.test(k)) return `(${k.slice(0, 2)}) ${k.slice(2, 7)}-${k.slice(7)}`;
+  return k;
+}
+function numeroPreco(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v || '').replace(/[^\d,.-]/g, '');
+  const n = parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+  return isNaN(n) ? 0 : n;
+}
+// Quanto o aluno paga para renovar. Mensalidade combinada (aluno antigo) tem prioridade sobre o preço do site.
+function valoresRenovacao(dados) {
+  const d = dados || {};
+  const p = d.payload || {};
+  const mensal = numeroPreco(d.valor_mensalidade ?? d.valorMensal ?? p.valor_mensalidade ?? p.valorMensal ?? 0);
+  const tipo = String(d.tipoConsultoria || p.tipoConsultoria || (d.dadosAnamnese && d.dadosAnamnese.tipoConsultoria) || '').toUpperCase();
+  const plano = (typeof PLANOS !== 'undefined' && PLANOS[tipo]) || null;
+  const nome = plano ? plano.nome : (d.apenasTreino || p.apenasTreino ? 'Consultoria de Treino' : 'Consultoria');
+  const linhas = [];
+  let principal = 0;
+  if (mensal > 0) {
+    principal = mensal;
+    linhas.push({ rotulo: 'Mensalidade', valor: formatarReais(mensal) });
+  } else if (plano) {
+    principal = plano.pix;
+    linhas.push({ rotulo: 'PIX à vista', valor: formatarReais(plano.pix) });
+    if (plano.cartao) linhas.push({ rotulo: 'Cartão', valor: `${plano.cartao.parcelas}x de ${formatarReais(valorParcela(plano))}` });
+    if (plano.recorrente) linhas.push({ rotulo: 'Cartão recorrente', valor: `${formatarReais(plano.recorrente)}/mês` });
+  }
+  return { nome, linhas, principal, plano };
+}
+// Mensagem de WhatsApp de cobrança/renovação, pronta e completa (valor + chave PIX + prazo)
+// info = { dias, dataFormatada } (dias <= 0 = vencido)
+function mensagemCobrancaWhats(dados, info) {
+  const d = dados || {};
+  const nomeCompleto = String(d.clientName || d.nome || (d.payload && d.payload.clientName) || '').trim();
+  const primeiro = nomeCompleto.split(/\s+/)[0] || 'tudo bem';
+  const v = valoresRenovacao(d);
+  const dias = Number(info && info.dias);
+  const data = (info && info.dataFormatada) || '';
+  let topo, situacao, fecho;
+  if (!isNaN(dias) && dias > 0) {
+    topo = '_Lembrete de renovação_';
+    const prazo = dias === 1 ? '*amanhã*' : `em *${dias} dias*`;
+    situacao = `Seu plano *${v.nome}* vence ${prazo}${data ? ` (*${data}*)` : ''}.`;
+    fecho = 'Renovando antes do vencimento, seu acesso ao app e os ajustes do treino seguem sem pausa. ✅';
+  } else if (dias === 0) {
+    topo = '_Seu plano vence hoje_';
+    situacao = `Seu plano *${v.nome}* vence *hoje*${data ? ` (*${data}*)` : ''}.`;
+    fecho = 'Renovando hoje, você não perde o acesso ao app nem os ajustes do treino. ✅';
+  } else {
+    const atraso = Math.abs(dias);
+    topo = '_Aviso de pagamento_';
+    situacao = `Seu plano *${v.nome}* venceu${data ? ` em *${data}*` : ''}${atraso > 0 ? ` (há ${atraso} dia${atraso > 1 ? 's' : ''})` : ''}.`;
+    fecho = 'Assim que o pagamento cair, seu acesso volta na hora e a gente segue de onde parou. ✅';
+  }
+  const valores = v.linhas.length
+    ? `💰 *Valor da renovação*\n${v.linhas.map(l => `• ${l.rotulo}: *${l.valor}*`).join('\n')}`
+    : '💰 *Valor:* te passo por aqui';
+  return `🏋️ *JHONATA CONSULTORIA*
+${topo}
+
+Oi, *${primeiro}*! Tudo bem? 😊
+
+${situacao}
+
+${valores}
+
+🔑 *Chave PIX (celular)*
+${chavePixTexto()}
+
+📎 Depois de pagar, me manda o comprovante por aqui que eu libero na hora.
+${fecho}
+
+Qualquer dúvida, estou à disposição! 💪`;
+}
