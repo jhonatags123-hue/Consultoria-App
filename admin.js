@@ -73,6 +73,25 @@ function sanitizeExKey(nome) {
   return nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, '');
 }
 
+// Notas que o aluno escreveu no exercício (padrão = sempre; semana = até o domingo)
+function notasAlunoHtml(nomeEx) {
+  const todas = (currentStudentData && currentStudentData.notas_exercicios) || {};
+  const k = sanitizeExKey(String(nomeEx || '').replace(/\(.*?\)/g, '').replace(/\[.*?\]/g, '').trim());
+  const n = todas[k];
+  if (!n) return '';
+  const d = new Date();
+  const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let out = '';
+  if (n.semana && n.semana.texto && (!n.semana.ate || n.semana.ate >= hoje)) {
+    const ate = n.semana.ate ? n.semana.ate.split('-').reverse().slice(0, 2).join('/') : '';
+    out += `<div style="font-size:11px; margin:2px 0 0 6px; padding:3px 8px; border-left:3px solid #f59e0b; color:var(--text, #fff);">🗓️ <b style="color:#f59e0b;">Nota do aluno (esta semana${ate ? `, até ${ate}` : ''}):</b> ${escapeHtml(n.semana.texto)}</div>`;
+  }
+  if (n.padrao && n.padrao.texto) {
+    out += `<div style="font-size:11px; margin:2px 0 0 6px; padding:3px 8px; border-left:3px solid var(--green, #22c55e); color:var(--text, #fff);">📌 <b style="color:var(--green, #22c55e);">Nota do aluno (sempre):</b> ${escapeHtml(n.padrao.texto)}</div>`;
+  }
+  return out;
+}
+
 function showToast(mensagem, tipo = 'info') {
   const container = document.getElementById('toastContainer');
   if (!container) return;
@@ -1378,6 +1397,7 @@ function renderResumoVisaoGeral() {
                   <span>📈 <b>${escapeHtml(ex.nome)}</b></span>
                   <span style="color:var(--muted); font-size:11px;">${escapeHtml(ex.series)} (${escapeHtml(ex.reps)})</span>
                 </div>
+                ${notasAlunoHtml(ex.nome)}
               `;
             }).join('')}
           </div>
@@ -2712,6 +2732,7 @@ function atualizarPreviewAoVivo() {
             <span style="display:flex; align-items:center; gap:8px; min-width:0;">${midiaBtn}<span>📈 <b>${escapeHtml(ex.nome)}</b>${isTecnico}${ex.midias && ex.midias.length > 1 ? ` <span style="font-size:10px; color:var(--green); font-weight:700;">🎥 ${ex.midias.length} opções</span>` : ''}</span></span>
             <span style="color:var(--muted); font-weight:700; text-align:right;">${escapeHtml(ex.series)} (${escapeHtml(ex.reps)})</span>
           </div>
+          ${notasAlunoHtml(ex.nome)}
         `;
       }
     });
