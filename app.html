@@ -80,9 +80,30 @@
       <div style="color:var(--ink-dim); font-size:12px; text-align:center;">Processando métricas...</div>
     </div>
 
-    <button class="btn-login btn-wpp" style="margin-top:16px;" onclick="fecharModalConclusao()">CONTINUAR</button>
+    <div id="checkinTreino" style="margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2);">
+      <div style="font-size:12px; font-weight:800; color:var(--mark); text-transform:uppercase;">🩺 Como você está hoje?</div>
+      <div style="font-size:11px; color:var(--ink-dim); margin:2px 0 8px;">Seu personal usa isso para ajustar o próximo treino. Leva 5 segundos.</div>
+      <div class="ck-grupo" data-k="sono"><span>😴 Sono</span>
+        <button type="button" data-v="ruim">Dormi mal</button><button type="button" data-v="medio">Mais ou menos</button><button type="button" data-v="bom">Dormi bem</button></div>
+      <div class="ck-grupo" data-k="energia"><span>🔋 Energia</span>
+        <button type="button" data-v="baixa">Baixa</button><button type="button" data-v="normal">Normal</button><button type="button" data-v="alta">Alta</button></div>
+      <div class="ck-grupo" data-k="esforco"><span>💪 O treino foi</span>
+        <button type="button" data-v="leve">Leve</button><button type="button" data-v="bom">Na medida</button><button type="button" data-v="pesado">Pesado demais</button></div>
+      <div class="ck-grupo" data-k="dor"><span>🤕 Sentiu dor?</span>
+        <button type="button" data-v="nao">Não</button><button type="button" data-v="sim">Sim</button></div>
+      <input type="text" id="ckDorOnde" class="input-field hidden" maxlength="120" placeholder="Onde? Ex.: ombro direito no supino" style="margin-top:6px; font-size:13px;">
+      <textarea id="ckObs" class="input-field" maxlength="400" rows="2" placeholder="Algo mais? (opcional) Ex.: estou gripado, semana de provas..." style="margin-top:8px; font-size:13px; resize:vertical;"></textarea>
+    </div>
+
+    <button id="btnCheckinContinuar" class="btn-login btn-wpp" style="margin-top:12px;" onclick="enviarCheckinEContinuar()">CONTINUAR</button>
   </div>
 </div>
+<style>
+  .ck-grupo{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px;}
+  .ck-grupo span{width:100%; font-size:11.5px; font-weight:700; color:var(--ink);}
+  .ck-grupo button{flex:1; min-width:0; padding:7px 4px; font-size:12px; font-weight:600; border-radius:8px; cursor:pointer; background:var(--panel); color:var(--ink-dim); border:1px solid var(--line);}
+  .ck-grupo button.on{background:var(--mark); color:#000; border-color:var(--mark); font-weight:800;}
+</style>
 
 <!-- CRONÔMETRO DE DESCANSO FLUTUANTE (WIDGET FIXO) -->
 <div id="restTimerWidget" class="rest-timer-widget">

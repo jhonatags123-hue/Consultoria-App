@@ -2073,7 +2073,64 @@ async function concluirTreinoDoDia(opcoes = {}) {
     console.error("Erro ao sincronizar término de treino com o servidor:", e);
   }
 
+  resetarCheckinTreino(day ? day.title : 'Treino');
   document.getElementById('modalTreinoConcluido').classList.remove('hidden');
+}
+
+// ===================== CHECK-IN PÓS-TREINO =====================
+let checkinTreinoTitulo = '';
+function resetarCheckinTreino(titulo) {
+  checkinTreinoTitulo = titulo || '';
+  const box = document.getElementById('checkinTreino');
+  if (!box) return;
+  box.querySelectorAll('.ck-grupo button').forEach(b => b.classList.remove('on'));
+  const onde = document.getElementById('ckDorOnde'); if (onde) { onde.value = ''; onde.classList.add('hidden'); }
+  const obs = document.getElementById('ckObs'); if (obs) obs.value = '';
+  atualizarBotaoCheckin();
+  if (!box.dataset.ligado) {
+    box.dataset.ligado = '1';
+    box.querySelectorAll('.ck-grupo button').forEach(b => b.addEventListener('click', () => {
+      const grupo = b.closest('.ck-grupo');
+      const jaEstava = b.classList.contains('on');
+      grupo.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      if (!jaEstava) b.classList.add('on');
+      if (grupo.dataset.k === 'dor') document.getElementById('ckDorOnde').classList.toggle('hidden', !(b.dataset.v === 'sim' && !jaEstava));
+      atualizarBotaoCheckin();
+    }));
+    if (obs) obs.addEventListener('input', atualizarBotaoCheckin);
+  }
+}
+function lerCheckinTreino() {
+  const c = {};
+  document.querySelectorAll('#checkinTreino .ck-grupo').forEach(g => { const on = g.querySelector('button.on'); if (on) c[g.dataset.k] = on.dataset.v; });
+  const onde = (document.getElementById('ckDorOnde') || {}).value || '';
+  if (c.dor === 'sim' && onde.trim()) c.dor_onde = onde.trim();
+  const obs = ((document.getElementById('ckObs') || {}).value || '').trim();
+  if (obs) c.obs = obs;
+  return c;
+}
+function atualizarBotaoCheckin() {
+  const btn = document.getElementById('btnCheckinContinuar');
+  if (btn) btn.textContent = Object.keys(lerCheckinTreino()).length ? 'ENVIAR E CONTINUAR' : 'CONTINUAR';
+}
+async function enviarCheckinEContinuar() {
+  const c = lerCheckinTreino();
+  const btn = document.getElementById('btnCheckinContinuar');
+  if (Object.keys(c).length) {
+    if (btn) { btn.disabled = true; btn.textContent = 'ENVIANDO...'; }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/aluno/checkin-treino`, { method: 'POST', headers: authHeaders(), cache: 'no-cache',
+        body: JSON.stringify({ codigo: loggedUserCode, treino: checkinTreinoTitulo, ...c }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || 'Não foi possível enviar.');
+      currentData.checkins_treino = j.checkins_treino || [];
+    } catch (err) {
+      if (btn) { btn.disabled = false; atualizarBotaoCheckin(); }
+      if (!confirm(err.message + '\n\nQuer continuar sem enviar?')) return;
+    }
+    if (btn) btn.disabled = false;
+  }
+  fecharModalConclusao();
 }
 
 function fecharModalConclusao() {
