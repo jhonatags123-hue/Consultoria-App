@@ -39,11 +39,11 @@
     if (!aparelhosDoAluno(codigo)) return showToast(`${primeiro(a.clientName || codigo)} ainda não ativou os avisos no app.`, 'error');
     const info = infoVencimento(a);
     const v = valoresRenovacao(a);
-    const valor = v.principal ? `${formatarReais(v.principal)}${v.linhas[0] && v.linhas[0].rotulo === 'PIX à vista' ? ' no PIX' : ''}` : '';
+    const valor = v.principal ? `${formatarReais(v.principal)}${v.detalhe ? ` (${v.detalhe})` : ''}` : '';
     const titulo = info.dias > 1 ? `⏳ Seu plano vence em ${info.dias} dias`
       : info.dias === 1 ? '⏳ Seu plano vence amanhã'
       : info.dias === 0 ? '⚠️ Seu plano vence hoje' : '🔒 Seu plano venceu';
-    const mensagem = `${valor ? `Renovação: ${valor}. ` : ''}Toque pra ver a chave PIX e renovar sem perder o acesso.`;
+    const mensagem = `${valor ? `Valor: ${valor}. ` : ''}Toque pra ver a chave PIX e renovar sem perder o acesso.`;
     if (btn) btn.disabled = true;
     try {
       const r = await enviarPush({ codigos: [codigo], titulo, mensagem, aba: 'plano' });

@@ -128,28 +128,27 @@ function numeroPreco(v) {
   const n = parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
   return isNaN(n) ? 0 : n;
 }
-// Quanto o aluno paga para renovar. Mensalidade combinada (aluno antigo) tem prioridade sobre o preço do site.
+// Quanto ESTE aluno paga (um valor só, o do plano dele):
+// 1) valor da mensalidade cadastrado no admin (ex.: anual de R$ 50/mês → R$ 50)
+// 2) se não tiver, o valor do último pagamento confirmado dele
+// 3) se não tiver nenhum dos dois, o preço do plano no PIX
 function valoresRenovacao(dados) {
   const d = dados || {};
   const p = d.payload || {};
-  const mensal = numeroPreco(d.valor_mensalidade ?? d.valorMensal ?? p.valor_mensalidade ?? p.valorMensal ?? 0);
-  const tipo = String(d.tipoConsultoria || p.tipoConsultoria || (d.dadosAnamnese && d.dadosAnamnese.tipoConsultoria) || '').toUpperCase();
+  const pega = (k) => d[k] ?? p[k];
+  const mensal = numeroPreco(pega('valor_mensalidade') ?? pega('valorMensal') ?? (d.dadosAnamnese && d.dadosAnamnese.valor_mensalidade) ?? 0);
+  const ultimo = pega('ultimo_pagamento') || {};
+  const tipo = String(pega('tipoConsultoria') || (d.dadosAnamnese && d.dadosAnamnese.tipoConsultoria) || '').toUpperCase();
   const plano = (typeof PLANOS !== 'undefined' && PLANOS[tipo]) || null;
-  const nome = plano ? plano.nome : (d.apenasTreino || p.apenasTreino ? 'Consultoria de Treino' : 'Consultoria');
-  const linhas = [];
-  let principal = 0;
-  if (mensal > 0) {
-    principal = mensal;
-    linhas.push({ rotulo: 'Mensalidade', valor: formatarReais(mensal) });
-  } else if (plano) {
-    principal = plano.pix;
-    linhas.push({ rotulo: 'PIX à vista', valor: formatarReais(plano.pix) });
-    if (plano.cartao) linhas.push({ rotulo: 'Cartão', valor: `${plano.cartao.parcelas}x de ${formatarReais(valorParcela(plano))}` });
-    if (plano.recorrente) linhas.push({ rotulo: 'Cartão recorrente', valor: `${formatarReais(plano.recorrente)}/mês` });
-  }
-  return { nome, linhas, principal, plano };
+  const nome = plano ? plano.nome : (pega('apenasTreino') ? 'Consultoria de Treino' : 'Consultoria');
+  let principal = 0, rotulo = '', detalhe = '';
+  if (mensal > 0) { principal = mensal; rotulo = 'Mensalidade'; detalhe = 'mensalidade'; }
+  else if (numeroPreco(ultimo.valor) > 0) { principal = numeroPreco(ultimo.valor); rotulo = 'Valor'; }
+  else if (plano && plano.pix) { principal = plano.pix; rotulo = 'Valor no PIX'; detalhe = 'no PIX'; }
+  const linhas = principal ? [{ rotulo, valor: formatarReais(principal) }] : [];
+  return { nome, linhas, principal, detalhe, plano };
 }
-// Mensagem de WhatsApp de cobrança/renovação, pronta e completa (valor + chave PIX + prazo)
+// Mensagem curta de cobrança/renovação para o WhatsApp: plano, prazo, valor e chave PIX
 // info = { dias, dataFormatada } (dias <= 0 = vencido)
 function mensagemCobrancaWhats(dados, info) {
   const d = dados || {};
@@ -157,40 +156,18 @@ function mensagemCobrancaWhats(dados, info) {
   const primeiro = nomeCompleto.split(/\s+/)[0] || 'tudo bem';
   const v = valoresRenovacao(d);
   const dias = Number(info && info.dias);
-  const data = (info && info.dataFormatada) || '';
-  let topo, situacao, fecho;
-  if (!isNaN(dias) && dias > 0) {
-    topo = '_Lembrete de renovação_';
-    const prazo = dias === 1 ? '*amanhã*' : `em *${dias} dias*`;
-    situacao = `Seu plano *${v.nome}* vence ${prazo}${data ? ` (*${data}*)` : ''}.`;
-    fecho = 'Renovando antes do vencimento, seu acesso ao app e os ajustes do treino seguem sem pausa. ✅';
-  } else if (dias === 0) {
-    topo = '_Seu plano vence hoje_';
-    situacao = `Seu plano *${v.nome}* vence *hoje*${data ? ` (*${data}*)` : ''}.`;
-    fecho = 'Renovando hoje, você não perde o acesso ao app nem os ajustes do treino. ✅';
-  } else {
-    const atraso = Math.abs(dias);
-    topo = '_Aviso de pagamento_';
-    situacao = `Seu plano *${v.nome}* venceu${data ? ` em *${data}*` : ''}${atraso > 0 ? ` (há ${atraso} dia${atraso > 1 ? 's' : ''})` : ''}.`;
-    fecho = 'Assim que o pagamento cair, seu acesso volta na hora e a gente segue de onde parou. ✅';
-  }
-  const valores = v.linhas.length
-    ? `💰 *Valor da renovação*\n${v.linhas.map(l => `• ${l.rotulo}: *${l.valor}*`).join('\n')}`
-    : '💰 *Valor:* te passo por aqui';
-  return `🏋️ *JHONATA CONSULTORIA*
-${topo}
+  const data = String((info && info.dataFormatada) || '').split('/').slice(0, 2).join('/');
+  let situacao;
+  if (!isNaN(dias) && dias > 1) situacao = `vence em *${dias} dias*${data ? ` (${data})` : ''}`;
+  else if (dias === 1) situacao = `vence *amanhã*${data ? ` (${data})` : ''}`;
+  else if (dias === 0) situacao = 'vence *hoje*';
+  else situacao = `venceu${data ? ` em *${data}*` : ''}`;
+  const valor = v.principal ? `💰 Valor: *${formatarReais(v.principal)}*${v.detalhe ? ` (${v.detalhe})` : ''}\n` : '';
+  return `Oi, *${primeiro}*! Tudo bem? 😊
 
-Oi, *${primeiro}*! Tudo bem? 😊
+O seu plano *${v.nome}* ${situacao}.
 
-${situacao}
+${valor}🔑 PIX (celular): *${chavePixTexto()}*
 
-${valores}
-
-🔑 *Chave PIX (celular)*
-${chavePixTexto()}
-
-📎 Depois de pagar, me manda o comprovante por aqui que eu libero na hora.
-${fecho}
-
-Qualquer dúvida, estou à disposição! 💪`;
+Assim que pagar, me manda o comprovante por aqui. Abraço! 💪`;
 }

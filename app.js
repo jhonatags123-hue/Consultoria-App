@@ -1067,7 +1067,7 @@ function blocoPagamentoRenovacao(data) {
   const v = valoresRenovacao(data);
   const linhas = v.linhas.map(l => `<div class="venc-linha"><span>${escapeHtml(l.rotulo)}</span><b>${escapeHtml(l.valor)}</b></div>`).join('');
   return `<div class="venc-pagar">
-    ${linhas ? `<div class="venc-pagar-tit">💰 Valor da renovação</div>${linhas}` : ''}
+    ${linhas ? `<div class="venc-pagar-tit">💰 Valor a pagar</div>${linhas}` : ''}
     <div class="venc-pagar-tit" style="margin-top:8px;">🔑 Chave PIX (celular)</div>
     <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
     <div class="venc-pagar-obs">Depois de pagar, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
