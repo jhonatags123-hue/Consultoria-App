@@ -1097,7 +1097,8 @@ function renderPixGerado(box, r, aoPagar) {
     <div class="venc-pagar-tit" style="margin-top:8px;">⚡ PIX de ${escapeHtml(formatarReais(r.valor))}${r.periodo === 'mensal' ? ' (mensalidade)' : ''}</div>
     ${r.qrImagem ? `<img class="pix-qr" alt="QR Code do PIX" src="data:image/png;base64,${r.qrImagem}">` : ''}
     <button type="button" class="pix-gerar" data-copia>📋 Copiar código PIX (Copia e Cola)</button>
-    <div class="venc-pagar-obs">Abra o app do seu banco → PIX → <b>Copia e Cola</b> (ou leia o QR Code). ${venc ? `Vale até ${venc}.` : ''}</div>
+    <div class="venc-pagar-obs">Abra o app do seu banco → PIX → <b>Copia e Cola</b> (ou leia o QR Code). ${venc ? (r.assinatura ? `Vence em ${venc}.` : `Vale até ${venc}.`) : ''}</div>
+    ${r.assinatura && r.assinatura.debito !== 'ACTIVE' ? `<div class="assin-dica">🔁 Depois de pagar, o app do banco pode perguntar se você quer ativar o <b>Pix Automático</b>. Toque em <b>Autorizar</b> e os próximos meses saem sozinhos.</div>` : ''}
     <div class="pix-status"><span class="pix-pulso"></span> Aguardando o pagamento… o acesso libera sozinho.</div>`;
   box.querySelector('[data-copia]').onclick = async (e) => {
     const b = e.currentTarget;
@@ -1223,7 +1224,66 @@ function renderVencimentoPlano(data) {
       <div class="venc-plano">${escapeHtml(nomePlano)}</div>
       ${info.dias <= 7 ? blocoPagamentoRenovacao(data) : ''}
       ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar / enviar comprovante</a>` : ''}
+      <div id="assinaturaBox"></div>
     </div>`;
+  if (!(data.forma_pagamento === 'recorrente' && data.proxima_cobranca)) carregarAssinaturaPix();
+}
+
+/* ---------- MENSALIDADE AUTOMÁTICA (assinatura PIX mensal + Pix Automático do banco) ---------- */
+async function carregarAssinaturaPix() {
+  const box = document.getElementById('assinaturaBox');
+  if (!box) return;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/assinatura-pix/status`, { method: 'POST', headers: authHeaders(), cache: 'no-cache', body: '{}' });
+    if (!res.ok) return;
+    renderAssinaturaPix(await res.json());
+  } catch (e) {}
+}
+function renderAssinaturaPix(j) {
+  const box = document.getElementById('assinaturaBox');
+  if (!box) return;
+  const a = j && j.assinatura && j.assinatura.status === 'ATIVA' ? j.assinatura : null;
+  if (!a && !(j && j.disponivel)) { box.innerHTML = ''; return; }
+  const valor = escapeHtml(formatarReais(a ? a.valor : j.valor));
+  if (!a) {
+    box.innerHTML = `<div class="venc-pagar assin-box">
+      <div class="venc-pagar-tit">🔁 Mensalidade automática</div>
+      <div class="assin-txt">Pague <b>${valor}/mês</b> sem precisar lembrar: você paga a 1ª pelo app e, no app do banco, aceita o <b>Pix Automático</b>. Nos próximos meses sai sozinho e o acesso nunca pausa.</div>
+      <div id="assinPixBox"><button type="button" class="pix-gerar" onclick="ligarAssinaturaPix()">🔁 Ligar mensalidade automática</button></div>
+      <div class="venc-pagar-obs">Sem custo extra pra você. Dá pra desligar o débito automático quando quiser, aqui ou no app do banco.</div>
+    </div>`;
+    return;
+  }
+  const debito = a.debito === 'ACTIVE';
+  box.innerHTML = `<div class="venc-pagar assin-box ${debito ? 'assin-on' : ''}">
+    <div class="venc-pagar-tit">🔁 Mensalidade automática ${debito ? '— ligada ✅' : ''}</div>
+    <div class="assin-txt">${debito
+      ? `<b>${valor}</b> sai sozinho todo mês pelo <b>Pix Automático</b> do seu banco. Você não precisa fazer nada. 💪`
+      : `Todo mês a mensalidade de <b>${valor}</b> aparece aqui pra pagar com PIX (libera na hora).<br><small>Dica: ao pagar, aceite o <b>Pix Automático</b> no app do banco e nunca mais precisa lembrar.</small>`}</div>
+    ${debito ? '' : `<div id="assinPixBox"><button type="button" class="pix-gerar" onclick="pagarMensalidadeAssinatura()">⚡ Ver / pagar a mensalidade</button></div>`}
+    <button type="button" class="assin-desligar" onclick="desligarAssinaturaPix(this)">Desligar mensalidade automática</button>
+  </div>`;
+}
+function ligarAssinaturaPix() {
+  const box = document.getElementById('assinPixBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/assinatura-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'ligarAssinaturaPix()');
+}
+function pagarMensalidadeAssinatura() {
+  const box = document.getElementById('assinPixBox');
+  if (!box) return;
+  pedirPix(`${BACKEND_URL}/api/aluno/cobranca-pix`, {}, authHeaders(), box, () => location.reload(), 'pagarMensalidadeAssinatura()');
+}
+async function desligarAssinaturaPix(btn) {
+  if (!confirm('Desligar a mensalidade automática? Seu acesso continua até o vencimento atual. Depois, é só pagar pelo app quando vencer.')) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Desligando…'; }
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/aluno/assinatura-pix/cancelar`, { method: 'POST', headers: authHeaders(), cache: 'no-cache', body: '{}' });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(j.error || 'Não consegui desligar agora.'); if (btn) { btn.disabled = false; btn.textContent = 'Desligar mensalidade automática'; } return; }
+    carregarAssinaturaPix();
+  } catch (e) { alert('Sem conexão. Tente de novo.'); if (btn) { btn.disabled = false; btn.textContent = 'Desligar mensalidade automática'; } }
 }
 
 /* -------------------------------------------------------------

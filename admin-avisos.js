@@ -197,4 +197,101 @@
     window.open('https://' + 'wa.me/' + fone + '?text=' + encodeURIComponent(msg), '_blank');
     if (aparelhosDoAluno(currentStudentCode)) window.avisarCobrancaApp(currentStudentCode, btn);
   };
+
+  /* ---------------- MENSALIDADE AUTOMÁTICA (PIX recorrente) ---------------- */
+  function dadosAlunoAtual() {
+    const a = acharAluno(currentStudentCode) || {};
+    return Object.assign({}, a.payload || {}, (typeof currentStudentData !== 'undefined' && currentStudentData) || {}, { assinatura_pix: (a.payload || {}).assinatura_pix || (currentStudentData || {}).assinatura_pix });
+  }
+  function valorMensalDe(d) {
+    const v = typeof numeroPreco === 'function' ? numeroPreco(d.valor_mensalidade ?? d.valorMensal ?? (d.dadosAnamnese && d.dadosAnamnese.valor_mensalidade)) : parseFloat(d.valor_mensalidade);
+    return v > 0 ? v : 0;
+  }
+  const boxEstilo = 'display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; background:#100305; border:1px solid var(--border); border-radius:10px; padding:10px 12px;';
+  const btnEstilo = 'font-size:11.5px; padding:6px 10px; border-radius:6px; cursor:pointer;';
+  window.blocoAssinaturaAlunoHtml = function () {
+    if (typeof currentStudentCode === 'undefined' || !currentStudentCode) return '';
+    const d = dadosAlunoAtual();
+    const a = d.assinatura_pix && d.assinatura_pix.status === 'ATIVA' ? d.assinatura_pix : null;
+    const reais = (v) => esc(typeof formatarReais === 'function' ? formatarReais(v) : 'R$ ' + v);
+    if (a) {
+      const debito = a.autorizacao_status === 'ACTIVE';
+      const st = debito
+        ? `<span style="color:var(--green, #22c55e); font-weight:800;">🔁 Pix Automático ligado</span> <small style="color:var(--muted);">— ${reais(a.valor)}/mês sai sozinho da conta dele.</small>`
+        : `<span style="color:var(--gold); font-weight:800;">🔁 Mensalidade automática ligada</span> <small style="color:var(--muted);">— ${reais(a.valor)}/mês por PIX no app. Débito automático ainda não autorizado no banco.</small>`;
+      return `<div style="${boxEstilo}"><div style="font-size:12.5px;">${st}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${debito ? '' : `<button type="button" onclick="mandarLinkAssinatura(this)" class="btn btn-soft sm" style="${btnEstilo}">🔗 Reenviar link</button>`}
+          <button type="button" onclick="desligarAssinaturaAdmin(this)" class="btn btn-soft sm" style="${btnEstilo} color:var(--muted);">Desligar</button>
+        </div></div>`;
+    }
+    if (d.forma_pagamento === 'recorrente' && d.proxima_cobranca) return '';
+    const v = valorMensalDe(d);
+    if (!v) return '';
+    return `<div style="${boxEstilo}"><div style="font-size:12.5px;"><span style="color:var(--muted); font-weight:800;">🔁 Mensalidade automática desligada</span> <small style="color:var(--muted);">— paga ${reais(v)}/mês manualmente.</small></div>
+      <button type="button" onclick="mandarLinkAssinatura(this)" class="btn btn-soft sm" style="${btnEstilo} border:1px solid var(--gold); color:var(--gold); background:transparent;">🔗 Mandar link do PIX recorrente</button></div>`;
+  };
+
+  async function chamarAssinatura(caminho, corpo) {
+    const res = await fetch(`${BACKEND_URL}${caminho}`, { method: 'POST', headers: authHeaders(), body: JSON.stringify(corpo) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(j.error || 'Não foi possível.'); e.codigo = j.codigo; throw e; }
+    return j;
+  }
+  function atualizarAssinaturaLocal(codigo, assin) {
+    const a = acharAluno(codigo);
+    if (a) { a.payload = a.payload || {}; a.payload.assinatura_pix = assin; }
+    if (typeof currentStudentData !== 'undefined' && currentStudentData && codigo === currentStudentCode) currentStudentData.assinatura_pix = assin;
+  }
+  // Liga a assinatura (se ainda não tiver) e abre o WhatsApp com o link da 1ª cobrança
+  window.mandarLinkAssinatura = async function (btn) {
+    const codigo = currentStudentCode;
+    const d = dadosAlunoAtual();
+    let fone = String((d.dadosAnamnese && (d.dadosAnamnese.telefone || d.dadosAnamnese.whatsapp)) || d.telefone || '').replace(/\D/g, '');
+    if (fone.length === 10 || fone.length === 11) fone = '55' + fone;
+    // Abre a janela já (o navegador bloqueia pop-up aberto depois de esperar a resposta)
+    const janela = window.open('', '_blank');
+    const txtOrig = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Gerando…'; }
+    try {
+      let r;
+      try { r = await chamarAssinatura('/api/aluno/assinatura-pix', { codigo }); }
+      catch (e) {
+        if (e.codigo !== 'cpf') throw e;
+        const cpf = prompt(`Para gerar o PIX recorrente, informe o CPF de ${primeiro(d.clientName || codigo)}:`);
+        if (!cpf) throw new Error('Sem CPF não dá para gerar.');
+        r = await chamarAssinatura('/api/aluno/assinatura-pix', { codigo, cpf });
+      }
+      atualizarAssinaturaLocal(codigo, Object.assign({}, d.assinatura_pix || {}, { status: 'ATIVA', valor: r.valor, autorizacao_status: r.assinatura && r.assinatura.debito }));
+      const link = r.link || 'https://jhonataconsultoria.com.br/app.html?aba=plano';
+      const venc = String(r.vencimento || '').split('-').reverse().slice(0, 2).join('/');
+      const msg = `Oi, *${primeiro(d.clientName || codigo)}*! Tudo bem? 😊\n\n` +
+        `Pra você não precisar lembrar da mensalidade todo mês, liguei a *mensalidade automática* (${typeof formatarReais === 'function' ? formatarReais(r.valor) : r.valor}/mês).\n\n` +
+        `1️⃣ Abre o link e paga a 1ª no PIX${venc ? ` (vence ${venc})` : ''}:\n${link}\n\n` +
+        `2️⃣ No app do banco, quando perguntar, toca em *Autorizar Pix Automático*.\n\n` +
+        `Pronto! Nos próximos meses sai sozinho e o acesso nunca pausa. Dá pra desligar o débito automático quando quiser. 💪`;
+      const url = 'https://' + 'wa.me/' + fone + '?text=' + encodeURIComponent(msg);
+      if (janela) janela.location.href = url; else window.open(url, '_blank');
+      showToast('Link do PIX recorrente pronto no WhatsApp! ✅', 'success');
+      if (typeof renderResumoVisaoGeral === 'function') renderResumoVisaoGeral();
+      else if (btn) btn.textContent = '✅ Link gerado';
+    } catch (e) {
+      if (janela) janela.close();
+      showToast(e.message || 'Não foi possível gerar.', 'error');
+      if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
+    }
+  };
+  window.desligarAssinaturaAdmin = async function (btn) {
+    const codigo = currentStudentCode;
+    if (!confirm('Desligar a mensalidade automática deste aluno? A assinatura é cancelada no Asaas e o débito automático para.')) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Desligando…'; }
+    try {
+      const r = await chamarAssinatura('/api/aluno/assinatura-pix/cancelar', { codigo });
+      const d = dadosAlunoAtual();
+      atualizarAssinaturaLocal(codigo, Object.assign({}, d.assinatura_pix || {}, { status: 'CANCELADA' }));
+      showToast('Mensalidade automática desligada.', 'success');
+      if (typeof renderResumoVisaoGeral === 'function') renderResumoVisaoGeral();
+      else if (btn) btn.textContent = 'Desligada';
+    } catch (e) { showToast(e.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Desligar'; } }
+  };
 })();
