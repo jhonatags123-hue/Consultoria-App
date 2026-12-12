@@ -815,7 +815,7 @@ async function handleLogin(e) {
         errorDiv.classList.remove('hidden');
         btn.textContent = "Entrar";
         btn.disabled = false;
-        if (res.status === 402 && result.podeRenovar) mostrarRenovarNoLogin(user, pass);
+        if (res.status === 402 && result.podeRenovar) mostrarRenovarNoLogin(user, pass, !!result.podeAssinar);
         return;
       }
       const boxRenov = document.getElementById('renovarLoginBox'); if (boxRenov) boxRenov.innerHTML = '';
@@ -1071,12 +1071,24 @@ function blocoPagamentoRenovacao(data) {
   const v = valoresRenovacao(data);
   const linhas = v.linhas.map(l => `<div class="venc-linha"><span>${escapeHtml(l.rotulo)}</span><b>${escapeHtml(l.valor)}</b></div>`).join('');
   const recorrente = data.forma_pagamento === 'recorrente' && data.proxima_cobranca;
+  const assin = data.assinatura_pix && data.assinatura_pix.status === 'ATIVA';
+  const debito = assin && data.assinatura_pix.autorizacao_status === 'ACTIVE';
+  const podeAssinar = !recorrente && !assin && v.detalhe === 'mensalidade' && v.principal >= 5;
+  let opcoes = '';
+  if (debito) {
+    opcoes = `<div class="assin-dica" style="margin-top:8px;">🔁 <b>Pix Automático ligado:</b> a mensalidade sai sozinha no vencimento. Você não precisa fazer nada. 💪</div>`;
+  } else if (podeAssinar) {
+    opcoes = `<div class="venc-pagar-tit" style="margin-top:8px;">⚡ Como você quer renovar?</div>
+      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">⚡ Pagar só este mês — ${escapeHtml(formatarReais(v.principal))}</button>
+      <button type="button" class="pix-gerar pix-opcao-assin" onclick="ligarAssinaturaNoRenovar()">🔁 Pix automático — todo mês sozinho</button>
+      <div class="venc-pagar-obs">No Pix automático você paga este mês agora e, no app do banco, autoriza os próximos. O acesso nunca pausa e dá pra desligar quando quiser.</div>`;
+  } else {
+    opcoes = `<div class="venc-pagar-tit" style="margin-top:8px;">⚡ ${assin ? 'Pagar a mensalidade' : 'PIX automático'} — libera na hora</div>
+      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">Gerar meu PIX</button>`;
+  }
   return `<div class="venc-pagar">
     ${linhas ? `<div class="venc-pagar-tit">💰 Valor a pagar</div>${linhas}` : ''}
-    ${recorrente ? '' : `<div class="pix-auto" id="pixAutoBox">
-      <div class="venc-pagar-tit" style="margin-top:8px;">⚡ PIX automático — libera na hora</div>
-      <button type="button" class="pix-gerar" onclick="gerarPixRenovacao()">Gerar meu PIX</button>
-    </div>`}
+    ${recorrente ? '' : `<div class="pix-auto" id="pixAutoBox">${opcoes}</div>`}
     <div class="venc-pagar-tit" style="margin-top:10px;">🔑 ${recorrente ? 'Chave PIX (celular)' : 'Ou pague na chave PIX (aí me manda o comprovante)'}</div>
     <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
     <div class="venc-pagar-obs">Pagando na chave, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
@@ -1148,23 +1160,36 @@ function gerarPixRenovacao() {
   const cpf = cpfDoBox(box);
   pedirPix(`${BACKEND_URL}/api/aluno/cobranca-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'gerarPixRenovacao()');
 }
+// Renovar ligando o Pix automático (a 1ª já é a deste mês)
+function ligarAssinaturaNoRenovar() {
+  const box = document.getElementById('pixAutoBox');
+  if (!box) return;
+  const cpf = cpfDoBox(box);
+  pedirPix(`${BACKEND_URL}/api/aluno/assinatura-pix`, cpf ? { cpf } : {}, authHeaders(), box, () => location.reload(), 'ligarAssinaturaNoRenovar()');
+}
 // Plano vencido: o login mostra a opção de renovar e entrar na hora
-function mostrarRenovarNoLogin(user, pass) {
+function mostrarRenovarNoLogin(user, pass, podeAssinar) {
   const box = document.getElementById('renovarLoginBox');
   if (!box) return;
   mostrarRenovarNoLogin.dados = { user, pass };
   box.innerHTML = `<div class="venc-box venc-vencido" style="margin-top:12px;">
     <div class="venc-topo"><span>⚡ Renove agora com PIX</span></div>
     <div class="venc-pagar-obs" style="margin-top:4px;">Pagou, o acesso volta na hora — sem precisar mandar comprovante.</div>
-    <div id="pixLoginBox"><button type="button" class="pix-gerar" onclick="gerarPixNoLogin()">Gerar meu PIX</button></div>
+    <div id="pixLoginBox">${podeAssinar
+      ? `<button type="button" class="pix-gerar" onclick="gerarPixNoLogin(false)">⚡ Pagar só este mês</button>
+         <button type="button" class="pix-gerar pix-opcao-assin" onclick="gerarPixNoLogin(true)">🔁 Pix automático — todo mês sozinho</button>
+         <div class="venc-pagar-obs">No Pix automático você paga este mês agora e, no app do banco, autoriza os próximos. Dá pra desligar quando quiser.</div>`
+      : `<button type="button" class="pix-gerar" onclick="gerarPixNoLogin(false)">Gerar meu PIX</button>`}</div>
   </div>`;
 }
-function gerarPixNoLogin() {
+function gerarPixNoLogin(assinar) {
   const box = document.getElementById('pixLoginBox');
   const d = mostrarRenovarNoLogin.dados || {};
   if (!box || !d.user) return;
+  if (typeof assinar === 'boolean') gerarPixNoLogin.assinar = assinar;
+  const comAssinatura = !!gerarPixNoLogin.assinar;
   const cpf = cpfDoBox(box);
-  pedirPix(`${BACKEND_URL}/api/aluno/renovar-pix`, { codigo: d.user, senha: d.pass, ...(cpf ? { cpf } : {}) }, { 'Content-Type': 'application/json' }, box, () => {
+  pedirPix(`${BACKEND_URL}/api/aluno/${comAssinatura ? 'renovar-assinatura' : 'renovar-pix'}`, { codigo: d.user, senha: d.pass, ...(cpf ? { cpf } : {}) }, { 'Content-Type': 'application/json' }, box, () => {
     const btn = document.getElementById('btnLoginSubmit');
     if (btn) btn.click();
   }, 'gerarPixNoLogin()');
@@ -1244,6 +1269,9 @@ function renderAssinaturaPix(j) {
   if (!box) return;
   const a = j && j.assinatura && j.assinatura.status === 'ATIVA' ? j.assinatura : null;
   if (!a && !(j && j.disponivel)) { box.innerHTML = ''; return; }
+  const noRenovar = !!document.querySelector('#pixAutoBox');
+  // Faltando poucos dias, a escolha (só este mês ou Pix automático) já aparece no bloco de renovação
+  if (!a && noRenovar) { box.innerHTML = ''; return; }
   const valor = escapeHtml(formatarReais(a ? a.valor : j.valor));
   if (!a) {
     box.innerHTML = `<div class="venc-pagar assin-box">
@@ -1260,7 +1288,7 @@ function renderAssinaturaPix(j) {
     <div class="assin-txt">${debito
       ? `<b>${valor}</b> sai sozinho todo mês pelo <b>Pix Automático</b> do seu banco. Você não precisa fazer nada. 💪`
       : `Todo mês a mensalidade de <b>${valor}</b> aparece aqui pra pagar com PIX (libera na hora).<br><small>Dica: ao pagar, aceite o <b>Pix Automático</b> no app do banco e nunca mais precisa lembrar.</small>`}</div>
-    ${debito ? '' : `<div id="assinPixBox"><button type="button" class="pix-gerar" onclick="pagarMensalidadeAssinatura()">⚡ Ver / pagar a mensalidade</button></div>`}
+    ${debito || noRenovar ? '' : `<div id="assinPixBox"><button type="button" class="pix-gerar" onclick="pagarMensalidadeAssinatura()">⚡ Ver / pagar a mensalidade</button></div>`}
     <button type="button" class="assin-desligar" onclick="desligarAssinaturaPix(this)">Desligar mensalidade automática</button>
   </div>`;
 }
