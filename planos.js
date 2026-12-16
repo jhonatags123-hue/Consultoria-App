@@ -52,13 +52,13 @@ const PLANOS = {
   COMPLETA_SEMESTRAL: {
     tipo: 'completa', dupla: false, duracao: 'Semestral', meses: 6,
     nome: 'Consultoria Completa — Semestral',
-    pix: 570, cartao: { parcelas: 6, total: 660 }, recorrente: null,
+    pix: 750, cartao: { parcelas: 6, total: 750 }, recorrente: null,
     links: { pix: ASAAS + 'ad61ghbn480pufcg', cartao: ASAAS + '7zim8a7qjox0dfan' }
   },
   COMPLETA_TRIMESTRAL: {
     tipo: 'completa', dupla: false, duracao: 'Trimestral', meses: 3,
     nome: 'Consultoria Completa — Trimestral',
-    pix: 330, cartao: { parcelas: 3, total: 360 }, recorrente: null,
+    pix: 450, cartao: { parcelas: 3, total: 450 }, recorrente: null,
     links: { pix: ASAAS + 'j7amdueweuza6wbe', cartao: ASAAS + 'zm822um8zwsmhcxr' }
   },
   COMPLETA_DUPLA: {
