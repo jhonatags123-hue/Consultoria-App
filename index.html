@@ -318,8 +318,8 @@ footer.f{text-align:center;font-size:12px;color:var(--muted);margin-top:30px}
 <script src="planos.js"></script>
 <script>
 const DESTINO = 'app.html';
-// Link do WhatsApp de atendimento (a mensagem inicial é a configurada no próprio link, no WhatsApp Business)
-const WHATS_ATENDIMENTO = 'https://' + 'wa.me/message/C257PAYSIWCRJ1';
+// WhatsApp: todos os botões vão direto pro número pessoal do Jhonata (WHATSAPP_NUMERO, em planos.js)
+const MSG_WHATS_PADRAO = 'Olá Jhonata! Vim pelo site e quero saber mais sobre a consultoria.';
 const LEAD_ENDPOINT = 'https://' + 'consultoria-backend-kbqi.onrender.com/api/leads';
 const utm = location.search ? '&' + location.search.slice(1) : '';
 
@@ -378,7 +378,7 @@ function cardPlano(tipo) {
     <ul class="pays">${pagamentos}</ul>
     <ul class="incl">${inclui}</ul>
     <a class="btn ${principal ? 'btn-main' : 'btn-gold'}" href="${href}" data-plan="${id}">${principal ? 'Começar meu acompanhamento' : 'Quero treino + dieta'}</a>
-    <a class="lnk-wa" href="${WHATS_ATENDIMENTO}" target="_blank" rel="noopener">💬 Tirar dúvidas sobre esse plano</a>
+    <a class="lnk-wa" href="${linkWhatsApp(`Olá Jhonata! Tenho dúvidas sobre o plano ${p.nome}.`)}" target="_blank" rel="noopener">💬 Tirar dúvidas sobre esse plano</a>
   </div>`;
 }
 
@@ -402,9 +402,9 @@ document.addEventListener('click', e => {
 
 renderPlanos();
 
-/* WhatsApp: todos os botões do site vão para o número de atendimento (vendas) */
+/* WhatsApp: todos os botões do site vão direto pro WhatsApp pessoal, com a mensagem do botão */
 document.querySelectorAll('.js-wa').forEach(a => {
-  a.href = WHATS_ATENDIMENTO;
+  a.href = linkWhatsApp(a.dataset.msg || MSG_WHATS_PADRAO);
   a.target = '_blank';
   a.rel = 'noopener';
 });
