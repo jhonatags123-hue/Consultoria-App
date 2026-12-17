@@ -169,6 +169,36 @@
   }
   const timer = setInterval(() => { if (garantirBotaoBarra()) clearInterval(timer); }, 800);
 
+  /* ---------------- WHATSAPP AUTOMÁTICO (3 dias antes e no dia) ---------------- */
+  window.abrirWhatsAuto = async function () {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/admin/whats/status`, { headers: authHeaders() });
+      const st = await res.json().catch(() => ({}));
+      if (!res.ok) return showToast(st.error || 'Não consegui consultar.', 'error');
+      if (!st.ligado) {
+        alert('📲 WhatsApp automático ainda DESLIGADO.\n\nFalta colocar no Render (Environment) as chaves da Meta: WHATSAPP_TOKEN e WHATSAPP_PHONE_ID.\n\nQuando estiver ligado, 3 dias antes e no dia do vencimento o servidor manda sozinho a mensagem pro aluno, e você recebe o resumo no Telegram.');
+        return;
+      }
+      const num = prompt(`📲 WhatsApp automático LIGADO ✅\nModelos: "${st.modelos.tres_dias}" e "${st.modelos.hoje}"${st.ultimo ? `\nÚltima rodada: ${st.ultimo.split('-').reverse().join('/')}` : ''}\n\nPra testar, digite um número (DDD + número) que vai receber a mensagem de exemplo:`, '51990169026');
+      if (!num) return;
+      const r = await fetch(`${BACKEND_URL}/api/admin/whats/teste`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ telefone: num }) });
+      const j = await r.json().catch(() => ({}));
+      showToast(r.ok ? 'Mensagem de teste enviada! Confira o WhatsApp. ✅' : (j.error || 'Falhou.'), r.ok ? 'success' : 'error');
+    } catch (e) { showToast('Sem conexão com o servidor.', 'error'); }
+  };
+  function garantirBotaoWhats() {
+    const bar = document.getElementById('barraGestao');
+    if (!bar || document.getElementById('gBtnWhatsAuto')) return !!bar;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'gestao-btn'; b.id = 'gBtnWhatsAuto';
+    b.textContent = '📲 WhatsApp automático';
+    b.onclick = () => window.abrirWhatsAuto();
+    const voltar = document.getElementById('gBtnAlunos');
+    bar.insertBefore(b, voltar || null);
+    return true;
+  }
+  const timerW = setInterval(() => { if (garantirBotaoWhats()) clearInterval(timerW); }, 800);
+
   /* ---------------- RESUMO DO ALUNO ---------------- */
   window.blocoAvisosAlunoHtml = function () {
     if (typeof currentStudentCode === 'undefined' || !currentStudentCode) return '';
