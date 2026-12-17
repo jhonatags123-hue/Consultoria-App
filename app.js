@@ -1091,7 +1091,7 @@ function blocoPagamentoRenovacao(data) {
     ${recorrente ? '' : `<div class="pix-auto" id="pixAutoBox">${opcoes}</div>`}
     <div class="venc-pagar-tit" style="margin-top:10px;">🔑 ${recorrente ? 'Chave PIX (celular)' : 'Ou pague na chave PIX (aí me manda o comprovante)'}</div>
     <div class="venc-pix"><span>${escapeHtml(chavePixLegivel())}</span><button type="button" onclick="copiarChavePix(this)">📋 Copiar</button></div>
-    <div class="venc-pagar-obs">Pagando na chave, toque em "Renovar / enviar comprovante" e mande o comprovante. 😉</div>
+    <div class="venc-pagar-obs">Pagando na chave, toque em "Enviar comprovante no WhatsApp" aqui embaixo. 😉</div>
   </div>`;
 }
 /* ---------- PIX AUTOMÁTICO (Asaas): gera, mostra o QR e espera cair ---------- */
@@ -1212,9 +1212,10 @@ function renderVencimentoPlano(data) {
   const info = calcularDiasRestantes(data.data_expiracao, data.dia_vencimento, data.isento, data.status_pagamento);
   const plano = (typeof PLANOS !== 'undefined' && PLANOS[String(data.tipoConsultoria || '').toUpperCase()]) || null;
   const nomePlano = plano ? plano.nome : (data.apenasTreino ? 'Consultoria de Treino' : 'Consultoria');
+  const linkEvo = `<button type="button" class="evo-link" onclick="abrirEvolucao()">📈 <span>Quer ver <b>sua evolução</b>?</span><span class="evo-seta">›</span></button>`;
 
   if (info.dias >= 9999) {
-    box.innerHTML = `<div class="venc-box venc-ok"><div class="venc-topo"><span>⭐ Acesso livre</span></div></div>`;
+    box.innerHTML = `<div class="venc-mini venc-ok"><div class="venc-mini-ic">⭐</div><div class="venc-mini-txt"><b>Acesso livre</b><small>${escapeHtml(nomePlano)}</small></div></div>${linkEvo}`;
     return;
   }
 
@@ -1228,30 +1229,50 @@ function renderVencimentoPlano(data) {
     if (total > 0) pct = Math.min(100, Math.max(0, Math.round(((Date.now() - inicio.getTime()) / total) * 100)));
   }
 
-  const msgRenovar = `Olá Jhonata! Quero renovar meu plano (${nomePlano}), que vence em ${info.dataFormatada}.`;
+  const msgRenovar = `Olá Jhonata! Quero renovar meu plano (${nomePlano}), que vence em ${info.dataFormatada}. Segue o comprovante:`;
   const linkRenovar = typeof linkWhatsApp === 'function' ? linkWhatsApp(msgRenovar) : `https://wa.me/5551990169026?text=${encodeURIComponent(msgRenovar)}`;
 
-  let classe = 'venc-ok', texto = '';
-  if (info.dias <= 0) {
-    classe = 'venc-vencido';
-    texto = `⚠️ Seu plano venceu em ${info.dataFormatada}`;
-  } else if (info.dias <= 7) {
-    classe = 'venc-alerta';
-    texto = info.dias === 1 ? '⏳ Seu plano vence amanhã' : `⏳ Seu plano vence em ${info.dias} dias`;
-  } else {
-    texto = `📅 Faltam <b>${info.dias} dias</b> para o vencimento`;
-  }
+  let classe = 'venc-ok', icone = '📅', texto;
+  if (info.dias <= 0) { classe = 'venc-vencido'; icone = '⚠️'; texto = `Seu plano venceu em ${info.dataFormatada.slice(0, 5)}`; }
+  else if (info.dias <= 7) { classe = 'venc-alerta'; icone = '⏳'; texto = info.dias === 1 ? 'Seu plano vence amanhã' : `Seu plano vence em ${info.dias} dias`; }
+  else texto = `Faltam ${info.dias} dias pro vencimento`;
+
+  const v = typeof valoresRenovacao === 'function' ? valoresRenovacao(data) : { principal: 0 };
+  const recorrente = data.forma_pagamento === 'recorrente' && data.proxima_cobranca;
+  const valorTxt = v.principal ? ` • ${v.detalhe === 'mensalidade' ? 'Mensalidade ' : ''}${formatarReais(v.principal)}` : '';
+  const debito = data.assinatura_pix && data.assinatura_pix.status === 'ATIVA' && data.assinatura_pix.autorizacao_status === 'ACTIVE';
+  const btnTxt = info.dias <= 7 && !recorrente && !debito ? 'Renovar' : 'Plano';
 
   box.innerHTML = `
-    <div class="venc-box ${classe}">
-      <div class="venc-topo"><span>${texto}</span><small>${info.dias > 0 ? info.dataFormatada : ''}</small></div>
-      ${pct !== null && info.dias > 0 ? `<div class="venc-barra"><div style="width:${pct}%"></div></div>` : ''}
-      <div class="venc-plano">${escapeHtml(nomePlano)}</div>
-      ${info.dias <= 7 ? blocoPagamentoRenovacao(data) : ''}
-      ${info.dias <= 7 ? `<a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar / enviar comprovante</a>` : ''}
-      <div id="assinaturaBox"></div>
+    <div class="venc-mini ${classe}">
+      <div class="venc-mini-ic">${icone}</div>
+      <div class="venc-mini-txt"><b>${texto}</b><small>${info.dias > 0 ? info.dataFormatada.slice(0, 5) : 'Renove pra liberar'}${escapeHtml(valorTxt)}${debito ? ' • 🔁 automático' : ''}</small>
+        ${pct !== null && info.dias > 0 ? `<div class="venc-barra"><div style="width:${pct}%"></div></div>` : ''}</div>
+      <button type="button" class="venc-mini-btn ${btnTxt === 'Plano' ? 'venc-mini-btn-sec' : ''}" onclick="abrirRenovar()">${btnTxt}</button>
+    </div>
+    ${linkEvo}
+    <div id="renovarSheet" class="sheet hidden" role="dialog" aria-label="Renovar plano">
+      <div class="sheet-fundo" onclick="fecharRenovar()"></div>
+      <div class="sheet-corpo">
+        <div class="sheet-topo"><div><div class="sheet-tit">${btnTxt === 'Renovar' ? 'Renovar' : 'Seu plano'}</div><small>${escapeHtml(nomePlano)} • ${info.dias > 0 ? `vence ${info.dataFormatada.slice(0, 5)} (faltam ${info.dias} dia${info.dias !== 1 ? 's' : ''})` : `venceu ${info.dataFormatada.slice(0, 5)}`}</small></div>
+          <button type="button" class="sheet-x" onclick="fecharRenovar()" aria-label="Fechar">✕</button></div>
+        ${blocoPagamentoRenovacao(data)}
+        <a class="venc-renovar" href="${linkRenovar}" target="_blank" rel="noopener">💬 Enviar comprovante no WhatsApp</a>
+        <div id="assinaturaBox"></div>
+      </div>
     </div>`;
-  if (!(data.forma_pagamento === 'recorrente' && data.proxima_cobranca)) carregarAssinaturaPix();
+  if (!recorrente) carregarAssinaturaPix();
+}
+function abrirRenovar() {
+  const s = document.getElementById('renovarSheet');
+  if (!s) return;
+  s.classList.remove('hidden');
+  document.body.classList.add('sheet-aberto');
+}
+function fecharRenovar() {
+  const s = document.getElementById('renovarSheet');
+  if (s) s.classList.add('hidden');
+  if (!document.querySelector('.sheet:not(.hidden)')) document.body.classList.remove('sheet-aberto');
 }
 
 /* ---------- MENSALIDADE AUTOMÁTICA (assinatura PIX mensal + Pix Automático do banco) ---------- */
@@ -1403,53 +1424,95 @@ function classePct(v) {
   return r > 0 ? 'rel-up' : r < 0 ? 'rel-down' : '';
 }
 
-function renderRelatorioEvolucao(d) {
-  let box = document.getElementById('relatorioEvolucao');
-  const info = calcularDiasRestantes(d.data_expiracao, d.dia_vencimento, d.isento, d.status_pagamento);
-  const mostrar = info.dias < 9999 && info.dias <= DIAS_ANTES_RELATORIO && info.dias > -15;
-  if (!mostrar) { if (box) box.remove(); return; }
+// O feedback de evolução não fica mais no meio da aba Treino: abre pelo "Quer ver sua evolução?"
+function renderRelatorioEvolucao() {
+  const box = document.getElementById('relatorioEvolucao');
+  if (box) box.remove();
+}
 
-  const tabTreino = document.getElementById('tabTreino');
-  if (!tabTreino) return;
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'relatorioEvolucao';
-    box.className = 'rel-card';
-    tabTreino.insertBefore(box, tabTreino.firstChild);
-  }
-
+/* ---------- TELA "SUA EVOLUÇÃO" (resumo + detalhe por superiores/inferiores) ---------- */
+const GRUPOS_SUP = ['peito', 'costas', 'ombros', 'bracos'];
+const GRUPOS_INF = ['pernas'];
+function mediaPct(lista) { return lista.length ? lista.reduce((s, x) => s + x.pct, 0) / lista.length : null; }
+function diasTreinadosSemana(d) {
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const seg = new Date(hoje); seg.setDate(hoje.getDate() - ((hoje.getDay() + 6) % 7));
+  const feitos = new Set();
+  (d.historico_sessoes || []).forEach(s => {
+    const t = new Date(s.data); if (isNaN(t)) return;
+    t.setHours(0, 0, 0, 0);
+    const i = Math.round((t - seg) / 864e5);
+    if (i >= 0 && i < 7) feitos.add(i);
+  });
+  return feitos;
+}
+function abrirEvolucao(lado) {
+  const d = currentData || {};
   const R = montarRelatorioEvolucao(d);
-  const mediaSemana = R.treinos30 ? (R.treinos30 / (30 / 7)).toFixed(1).replace('.', ',') : '0';
-  const tile = (rotulo, valor, cls = '', sub = '') => `<div class="rel-tile"><span>${rotulo}</span><b class="${cls}">${valor}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-
-  const ordemGrupos = ['peito', 'costas', 'ombros', 'bracos', 'pernas', 'core', 'outros'];
-  const listaPorGrupo = ordemGrupos.filter(g => R.porGrupo[g]).map(g => `
-    <div class="rel-grupo"><div class="rel-grupo-topo"><span>${NOMES_GRUPO[g]}</span><b class="${classePct(R.porGrupo[g].reduce((s, x) => s + x.pct, 0) / R.porGrupo[g].length)}">${textoPct(R.porGrupo[g].reduce((s, x) => s + x.pct, 0) / R.porGrupo[g].length)}</b></div>
-      ${R.porGrupo[g].map(e => `<div class="rel-ex"><span>${escapeHtml(e.nome)}<small>${escapeHtml(e.de)} → ${escapeHtml(e.para)}</small></span><b class="${classePct(e.pct)}">${textoPct(e.pct)}</b></div>`).join('')}
-    </div>`).join('');
-
-  const nomePlano = (typeof PLANOS !== 'undefined' && PLANOS[String(d.tipoConsultoria || '').toUpperCase()]) ? PLANOS[String(d.tipoConsultoria).toUpperCase()].nome : 'meu plano';
-  const msgRenovar = `Olá Jhonata! Vi meu feedback de treino no app e quero renovar (${nomePlano}) para continuar evoluindo!`;
-  const linkRenovar = typeof linkWhatsApp === 'function' ? linkWhatsApp(msgRenovar) : `https://wa.me/5551990169026?text=${encodeURIComponent(msgRenovar)}`;
-
-  box.innerHTML = `
-    <div class="rel-topo">
-      <div><b>📊 Seu feedback de treino</b><small>${info.dias > 0 ? `Seu plano vence em ${info.dias} dia${info.dias !== 1 ? 's' : ''}. Veja o quanto você evoluiu:` : 'Seu plano venceu. Veja o quanto você evoluiu:'}</small></div>
+  let el = document.getElementById('evoSheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'evoSheet';
+    el.className = 'evo-tela';
+    el.setAttribute('role', 'dialog');
+    document.body.appendChild(el);
+  }
+  document.body.classList.add('sheet-aberto');
+  if (lado) return renderEvoDetalhe(el, R, lado);
+  const sup = R.exercicios.filter(e => GRUPOS_SUP.includes(e.grupo));
+  const inf = R.exercicios.filter(e => GRUPOS_INF.includes(e.grupo));
+  const total = R.exercicios.length;
+  const fill = total ? Math.round((R.evoluindo / total) * 100) : 0;
+  const porSemana = R.treinos30 ? (R.treinos30 / (30 / 7)).toFixed(1).replace('.', ',') : '0';
+  const semana = diasTreinadosSemana(d);
+  const letras = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  const tileLado = (id, icone, nome, lista) => `<button type="button" class="evo-big" onclick="abrirEvolucao('${id}')" ${lista.length ? '' : 'disabled'}>
+      <span>${icone} ${nome}</span><b class="${classePct(mediaPct(lista))}">${textoPct(mediaPct(lista))}</b>
+      <small>${lista.length ? 'Ver exercícios ›' : 'Sem registros ainda'}</small></button>`;
+  el.innerHTML = `<div class="evo-conteudo">
+    <div class="evo-topo"><div><div class="sheet-tit">Sua evolução</div><small>Do seu 1º registro até hoje</small></div><button type="button" class="sheet-x" onclick="fecharEvolucao()" aria-label="Fechar">✕</button></div>
+    ${total ? `<div class="evo-anel" style="--fill:${fill}%"><div><b class="${classePct(R.geral)}">${textoPct(R.geral)}</b><small>força geral</small></div></div>
+      <div class="evo-cap">${R.evoluindo} de ${total} exercícios evoluíram</div>`
+      : `<div class="evo-vazio">📝 Registre as cargas nos seus treinos e aqui aparece o quanto você está evoluindo.</div>`}
+    <div class="evo-duo">${tileLado('sup', '💪', 'Superiores', sup)}${tileLado('inf', '🦵', 'Inferiores', inf)}</div>
+    <div class="evo-trio">
+      <div><b>${porSemana}</b><span>treinos/semana</span></div>
+      <div><b class="${R.evoluindo ? 'rel-up' : ''}">${R.evoluindo}</b><span>exercícios evoluíram</span></div>
+      <div><b>${R.minutosCardio30 ? R.minutosCardio30 + '<small> min</small>' : '—'}</b><span>cardio (30 dias)</span></div>
     </div>
-    ${R.exercicios.length ? `<div class="rel-destaque"><span>Evolução geral de força</span><b class="${classePct(R.geral)}">${textoPct(R.geral)}</b><small>${R.evoluindo} de ${R.exercicios.length} exercícios evoluíram</small></div>` : ''}
-    <div class="rel-grid">
-      ${tile('💪 Superiores', textoPct(R.superiores), classePct(R.superiores))}
-      ${tile('🦵 Pernas', textoPct(R.inferiores), classePct(R.inferiores))}
-      ${tile('💪 Braços', textoPct(R.bracos), classePct(R.bracos))}
-      ${tile('🏃 Cardio', R.cardio !== null ? textoPct(R.cardio) : (R.minutosCardio30 ? `${R.minutosCardio30} min` : '—'), R.cardio !== null ? classePct(R.cardio) : '', R.cardio !== null ? 'melhora no pace' : (R.minutosCardio30 ? 'nos últimos 30 dias' : 'sem registros'))}
-      ${tile('🗓️ Treinos', String(R.treinos30), '', `últimos 30 dias • ${mediaSemana}/semana`)}
-      ${tile('🏋️ Exercícios', String(R.exercicios.length), '', 'com evolução medida')}
-    </div>
-    ${R.exercicios.length ? `
-      <button type="button" class="rel-btn-ver" onclick="this.nextElementSibling.classList.toggle('hidden'); this.textContent = this.nextElementSibling.classList.contains('hidden') ? '📈 Ver evolução por exercício' : '🙈 Esconder exercícios';">📈 Ver evolução por exercício</button>
-      <div class="rel-lista hidden">${listaPorGrupo}</div>` : `<p class="rel-vazio">Registre suas cargas nos treinos para ver sua evolução por exercício aqui.</p>`}
-    <a class="rel-renovar" href="${linkRenovar}" target="_blank" rel="noopener">🔄 Renovar e continuar evoluindo</a>
-    <p class="rel-nota">A evolução de força considera a carga e as repetições, do seu primeiro registro até o último.</p>`;
+    <div class="evo-secao">Esta semana</div>
+    <div class="evo-semana">${letras.map((l, i) => `<i class="${semana.has(i) ? 'feito' : ''}">${l}</i>`).join('')}</div>
+    <p class="evo-nota">A evolução de força considera carga e repetições.${total ? '<br>Toque em Superiores ou Inferiores pra ver cada exercício.' : ''}</p>
+  </div>`;
+  el.classList.remove('hidden');
+  el.scrollTop = 0;
+}
+function renderEvoDetalhe(el, R, lado) {
+  const grupos = lado === 'sup' ? GRUPOS_SUP : GRUPOS_INF;
+  const lista = R.exercicios.filter(e => grupos.includes(e.grupo));
+  const titulo = lado === 'sup' ? 'Superiores' : 'Inferiores';
+  const maior = Math.max(10, ...lista.map(e => Math.abs(e.pct)));
+  const blocos = grupos.filter(g => lista.some(e => e.grupo === g)).map(g => {
+    const doGrupo = lista.filter(e => e.grupo === g);
+    return `<div class="evo-grp"><h4><span>${NOMES_GRUPO[g]}</span><b class="${classePct(mediaPct(doGrupo))}">${textoPct(mediaPct(doGrupo))}</b></h4>
+      ${doGrupo.map(e => `<div class="evo-it"><div class="evo-it-l"><span>${escapeHtml(e.nome)}</span><b class="${classePct(e.pct)}">${textoPct(e.pct)}</b></div>
+        <small>${escapeHtml(e.de)} → ${escapeHtml(e.para)}</small>
+        <div class="evo-pb"><i class="${e.pct < 0 ? 'neg' : ''}" style="width:${Math.max(4, Math.round(Math.abs(e.pct) / maior * 100))}%"></i></div></div>`).join('')}</div>`;
+  }).join('');
+  el.innerHTML = `<div class="evo-conteudo">
+    <div class="evo-topo"><button type="button" class="sheet-x" onclick="abrirEvolucao()" aria-label="Voltar">‹</button>
+      <div style="flex:1"><div class="sheet-tit">${titulo}</div><small>Média ${textoPct(mediaPct(lista))} • ${lista.filter(e => Math.round(e.pct) > 0).length} de ${lista.length} evoluíram</small></div>
+      <button type="button" class="sheet-x" onclick="fecharEvolucao()" aria-label="Fechar">✕</button></div>
+    <div class="evo-seg"><button type="button" class="${lado === 'sup' ? 'on' : ''}" onclick="abrirEvolucao('sup')">💪 Superiores</button><button type="button" class="${lado === 'inf' ? 'on' : ''}" onclick="abrirEvolucao('inf')">🦵 Inferiores</button></div>
+    ${blocos || '<div class="evo-vazio">Ainda não tem registros suficientes desses exercícios.</div>'}
+  </div>`;
+  el.classList.remove('hidden');
+  el.scrollTop = 0;
+}
+function fecharEvolucao() {
+  const el = document.getElementById('evoSheet');
+  if (el) el.classList.add('hidden');
+  if (!document.querySelector('.sheet:not(.hidden)')) document.body.classList.remove('sheet-aberto');
 }
 
 function loadStudentData(data) {
@@ -1487,7 +1550,7 @@ function loadStudentData(data) {
   elNome.title = nomeCompleto;
   renderVencimentoPlano(data);
   renderAvisoSenhaPadrao();
-  renderRelatorioEvolucao(data);
+  renderRelatorioEvolucao();
 
   const btnDieta = document.getElementById('btnDieta');
   const btnErgogenicos = document.getElementById('btnErgogenicos');
@@ -1643,8 +1706,7 @@ function abrirAbaDoLink() {
   if (!aba || abrirAbaDoLink.feito) return;
   abrirAbaDoLink.feito = true;
   if (aba === 'plano') {
-    const el = document.getElementById('billingInfo');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    abrirRenovar();
   } else if (['treino', 'dieta', 'feedback', 'corrida'].includes(aba)) {
     const btn = document.getElementById('btn' + aba.charAt(0).toUpperCase() + aba.slice(1));
     if (!btn || !btn.classList.contains('hidden')) showTab(aba);

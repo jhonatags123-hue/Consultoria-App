@@ -174,7 +174,7 @@
     try {
       const res = await fetch(`${BACKEND_URL}/api/admin/whats/status`, { headers: authHeaders() });
       const st = await res.json().catch(() => ({}));
-      if (!res.ok) return showToast(st.error || 'Não consegui consultar.', 'error');
+      if (!res.ok && res.status !== 404) return showToast(st.error || 'Não consegui consultar.', 'error');
       if (!st.ligado) {
         alert('📲 WhatsApp automático ainda DESLIGADO.\n\nFalta colocar no Render (Environment) as chaves da Meta: WHATSAPP_TOKEN e WHATSAPP_PHONE_ID.\n\nQuando estiver ligado, 3 dias antes e no dia do vencimento o servidor manda sozinho a mensagem pro aluno, e você recebe o resumo no Telegram.');
         return;
