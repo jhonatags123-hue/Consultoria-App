@@ -1182,15 +1182,33 @@ function filterStudents() {
   renderStudentsList(filtered);
 }
 
+// Proteção contra misturar alunos: enquanto o próximo aluno carrega, nada é salvo,
+// e uma resposta atrasada de um aluno anterior é ignorada.
+let carregandoAlunoSeq = 0;
+let alunoCarregadoCodigo = '';
+function alunoProntoParaSalvar() {
+  if (!currentStudentCode || !currentStudentData || alunoCarregadoCodigo !== currentStudentCode) {
+    showToast('Espere o aluno terminar de carregar antes de salvar.', 'error');
+    return false;
+  }
+  return true;
+}
+
 async function carregarAluno(code) {
+  const seq = ++carregandoAlunoSeq;
   currentStudentCode = code;
+  alunoCarregadoCodigo = '';
 
   try {
     const res = await fetch(`${BACKEND_URL}/api/aluno/${code}`, {
       headers: authHeaders(),
       cache: 'no-cache'
     });
-    currentStudentData = await res.json();
+    const dadosNovos = await res.json();
+    if (seq !== carregandoAlunoSeq) return; // o personal já clicou em outro aluno
+    if (!res.ok || !dadosNovos || dadosNovos.error) throw new Error(dadosNovos && dadosNovos.error || 'falha');
+    currentStudentData = dadosNovos;
+    alunoCarregadoCodigo = code;
 
     document.getElementById('studentName').textContent = currentStudentData.clientName || code;
     document.getElementById('studentCodeDisplay').textContent = `@${code}`;
@@ -1285,7 +1303,7 @@ async function carregarAluno(code) {
     loadDietView();
     renderCorridaAdmin();
   } catch(e) { 
-    showToast("Erro ao carregar dados do aluno.", "error"); 
+    if (seq === carregandoAlunoSeq) showToast("Erro ao carregar dados do aluno. Toque nele de novo.", "error"); 
   }
 }
 
@@ -2602,6 +2620,7 @@ async function responderFeedbackAdmin() {
 
 async function renovarUmMesAluno() {
   if (!currentStudentCode || !currentStudentData) return showToast("Selecione um aluno primeiro.", "error");
+  if (!alunoProntoParaSalvar()) return;
   if (!confirm(`Confirmar pagamento e renovar +30 DIAS de acesso para @${currentStudentCode}?`)) return;
 
   try {
@@ -3239,6 +3258,7 @@ function definirFimPlano(meses) {
 
 async function salvarConfiguracoesConta() {
   if (!currentStudentData) return;
+  if (!alunoProntoParaSalvar()) return;
 
   const precoDigitado = parsePreco(document.getElementById('editValorMensalidade').value);
   const dataInicioDigitada = document.getElementById('editDataInicio').value;
@@ -3324,6 +3344,7 @@ async function salvarConfiguracoesConta() {
 }
 
 async function salvarAlteracoes(tipoLimpezaRascunho = null) {
+  if (!alunoProntoParaSalvar()) return;
   try {
     atualizarCampoNotasMemoria();
 
