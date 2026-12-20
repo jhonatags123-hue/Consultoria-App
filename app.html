@@ -49,7 +49,11 @@
   <div class="modal-card-finish">
     <div style="font-size:14px; font-weight:800; color:var(--mark); text-align:center; margin-bottom:12px;">🔑 ALTERAR SENHA DE ACESSO</div>
     <label class="label-fdb">Nova Senha Pessoal</label>
-    <input type="password" id="alunoNovaSenhaModal" class="input-field" placeholder="Digite sua nova senha..." autocomplete="new-password">
+    <input type="password" id="alunoNovaSenhaModal" class="input-field" placeholder="Digite sua nova senha..." autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label class="label-fdb" style="margin-top:10px;">Repita a nova senha</label>
+    <input type="password" id="alunoNovaSenhaModal2" class="input-field" placeholder="Digite de novo, igualzinho" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label class="ver-senha"><input type="checkbox" onchange="verSenha(this, 'alunoNovaSenhaModal', 'alunoNovaSenhaModal2')"> 👁 Mostrar senha</label>
+    <div class="senha-dica">Dica: anote ou tire um print da senha nova. Se esquecer, é só tocar em "Esqueci minha senha" na tela de entrar.</div>
     <div style="display:flex; gap:8px; margin-top:14px;">
       <button class="btn-login" style="background:var(--panel-2); border:1px solid var(--line);" onclick="fecharModalSenha()">Cancelar</button>
       <button class="btn-login btn-gold" onclick="alterarSenhaAlunoModal()">Salvar nova senha</button>
@@ -330,11 +334,13 @@
   <div class="sub">Acesse sua área exclusiva de aluno</div>
   
   <form onsubmit="handleLogin(event)" class="login-box">
-    <input type="text" id="loginUser" class="input-field" placeholder="Seu usuário (ex: lucas)" required autocomplete="username">
-    <input type="password" id="loginPass" class="input-field" placeholder="Sua senha" required autocomplete="current-password">
+    <input type="text" id="loginUser" class="input-field" placeholder="Seu usuário (ex: lucas)" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <input type="password" id="loginPass" class="input-field" placeholder="Sua senha" required autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <label class="ver-senha"><input type="checkbox" onchange="verSenha(this, 'loginPass')"> 👁 Mostrar senha</label>
     <button type="submit" id="btnLoginSubmit" class="btn-login">Entrar</button>
   </form>
   <div id="loginError" class="error-msg hidden"></div>
+  <button type="button" class="esqueci-senha" onclick="esqueciSenha()">Esqueci minha senha</button>
   <div id="renovarLoginBox"></div>
 
 </div>

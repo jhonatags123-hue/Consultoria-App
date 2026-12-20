@@ -653,3 +653,11 @@ body.sheet-aberto { overflow: hidden; }
 .rel-down { color: #ff5c72 !important; }
 /* janela de renovar / tela de evolução abertas: esconde o cronômetro de descanso por cima */
 body.sheet-aberto .rest-timer-widget { display: none !important; }
+/* senha: mostrar senha e "esqueci minha senha" */
+.ver-senha { display: flex; align-items: center; gap: 8px; margin: 8px 2px 4px; font-size: 13px; color: var(--ink-dim, #b9a9ad); cursor: pointer; user-select: none; }
+.ver-senha input { width: 16px; height: 16px; accent-color: #721426; margin: 0; }
+.senha-dica { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--ink-dim, #b9a9ad); }
+.esqueci-senha { font-family: inherit; display: block; margin: 14px auto 0; background: none; border: 0; color: var(--vinho-texto, #d9566c); font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px; }
+/* botões dourados continuam dourados (o degradê vinho do .btn-login escondia a cor) */
+.btn-login.btn-gold { background: var(--mark); color: #1a0b02; }
+.btn-login.btn-gold:hover { background: #c99a30; }

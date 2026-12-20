@@ -286,11 +286,26 @@ function compartilharIndicaoWpp() {
   window.open(wppUrl, '_blank');
 }
 
+// Mostrar/esconder senha (login e troca de senha)
+function verSenha(chk, ...ids) {
+  ids.forEach(id => { const el = document.getElementById(id); if (el) el.type = chk.checked ? 'text' : 'password'; });
+}
+
+// Esqueceu a senha: chama o personal no WhatsApp com o usuário já escrito
+function esqueciSenha() {
+  const user = (document.getElementById('loginUser').value || '').trim().toLowerCase();
+  const msg = `Oi Jhonata! Esqueci minha senha do app.${user ? ` Meu usuário é: ${user}` : ''}`;
+  const link = typeof linkWhatsApp === 'function' ? linkWhatsApp(msg) : `https://wa.me/5551990169026?text=${encodeURIComponent(msg)}`;
+  window.open(link, '_blank');
+}
+
 async function alterarSenhaAlunoModal() {
   const novaSenha = document.getElementById('alunoNovaSenhaModal').value.trim();
+  const repetida = (document.getElementById('alunoNovaSenhaModal2') || { value: novaSenha }).value.trim();
   if (!novaSenha) return alert("Digite uma nova senha.");
   if (novaSenha.length < 4) return alert("A senha precisa ter pelo menos 4 caracteres.");
   if (novaSenha === '123456') return alert("Escolha uma senha diferente da senha inicial (123456).");
+  if (novaSenha !== repetida) return alert("As duas senhas não estão iguais. Digite de novo com calma (dá pra tocar em 👁 Mostrar senha pra conferir).");
 
   try {
     const res = await fetch(`${BACKEND_URL}/api/aluno/salvar`, {
@@ -304,8 +319,9 @@ async function alterarSenhaAlunoModal() {
     delete currentData.senha;
     currentData.senha_padrao = false;
     renderAvisoSenhaPadrao();
-    alert("Senha alterada com sucesso. Use a nova senha no próximo acesso.");
+    alert(`Senha alterada! ✅\n\nSua nova senha é: ${novaSenha}\n\nAnote ou tire um print desta tela. Use ela no próximo acesso.`);
     document.getElementById('alunoNovaSenhaModal').value = "";
+    const rep = document.getElementById('alunoNovaSenhaModal2'); if (rep) rep.value = "";
     fecharModalSenha();
   } catch (e) {
     alert("Não foi possível alterar a senha agora. Verifique a internet e tente de novo.");
@@ -811,7 +827,9 @@ async function handleLogin(e) {
       const result = await res.json();
 
       if (!res.ok) {
-        errorDiv.textContent = result.error || "Erro de login.";
+        errorDiv.textContent = res.status === 401
+          ? 'Senha incorreta. Confira com "👁 Mostrar senha" ou toque em "Esqueci minha senha".'
+          : (result.error || "Erro de login.");
         errorDiv.classList.remove('hidden');
         btn.textContent = "Entrar";
         btn.disabled = false;
