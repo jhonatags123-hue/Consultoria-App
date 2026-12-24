@@ -10,7 +10,7 @@
     fone: '(51) 99016-9026',
     site: 'jhonataconsultoria.com.br',
     instagram: '', // ex.: '@seuinstagram' — aparece no cabeçalho quando preenchido
-    logo: 'minhafoto.jpg' // trocar pelo arquivo do logo quando tiver (ex.: 'logo.png')
+    logo: 'logo-avatar.jpg'
   };
   // Logo/foto já carregada em memória: assim ela sempre aparece no PDF, mesmo com internet lenta
   let logoDataUrl = '';

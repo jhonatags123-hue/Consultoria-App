@@ -8,8 +8,8 @@ self.addEventListener('push', (event) => {
   const titulo = d.title || 'Jhonata Consultoria';
   event.waitUntil(self.registration.showNotification(titulo, {
     body: d.body || '',
-    icon: 'minhafoto.jpg',
-    badge: 'minhafoto.jpg',
+    icon: 'logo-192.png',
+    badge: 'logo-192.png',
     tag: d.tag || 'geral',
     renotify: true,
     data: { url: d.url || 'app.html' }
