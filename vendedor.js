@@ -14,8 +14,8 @@ let painel = null;
 let abaAtual = 'cobrancas';
 let alunoConfirmando = null;
 let mostrarTodosIndicacao = false;
-const DESCONTO_INDICADOR = 20;
-const DESCONTO_INDICADO = 10;
+const PCT_INDICADOR = 15; // % do que o amigo pagar (PIX ou desconto, o aluno escolhe)
+const PCT_INDICADO = 10;  // % de desconto de quem entra indicado
 
 /* ---------------- utilitários ---------------- */
 const $ = (id) => document.getElementById(id);
@@ -145,7 +145,7 @@ function listas() {
   const ativos = alunos.filter(a => !a.aguardando && a.status === 'pago');
   const indicacao = (mostrarTodosIndicacao ? ativos : ativos.filter(a => diasDesde(a.data_inicio) !== null && diasDesde(a.data_inicio) <= 30))
     .sort((x, y) => String(y.data_inicio).localeCompare(String(x.data_inicio)));
-  const creditosPend = (painel.creditos || []).filter(c => c.status === 'pendente');
+  const creditosPend = (painel.creditos || []).filter(c => c.status === 'desconto');
   return { pendentes, cobrancas, novos, leads, indicacao, creditosPend };
 }
 
@@ -309,7 +309,7 @@ function mensagemCobranca(a) {
     const abertura = a.dias >= 0
       ? `Oi ${nome}, tudo bem? Seu plano ${p.nome} ${quandoTexto(a.dias, 'termina')} (${data}). Pra continuar evoluindo sem parar, é só renovar por um dos links:`
       : `Oi ${nome}, tudo bem? Seu plano ${p.nome} terminou em ${data}. Renova por um dos links e volta a treinar hoje mesmo:`;
-    const desconto = (painel.creditos || []).filter(c => c.status === 'pendente' && c.aluno_codigo === a.codigo).reduce((t, c) => t + (parseFloat(c.valor) || 0), 0);
+    const desconto = (painel.creditos || []).filter(c => c.status === 'desconto' && c.aluno_codigo === a.codigo).reduce((t, c) => t + (parseFloat(c.valor) || 0), 0);
     if (desconto) {
       const inicio = a.dias >= 0
         ? `Oi ${nome}, tudo bem? Seu plano ${p.nome} ${quandoTexto(a.dias, 'termina')} (${data}).`
@@ -369,7 +369,7 @@ function nomeAluno(codigo) {
 function mensagemContato(l) {
   if (l.indicado_por) {
     const quem = primeiro(nomeAluno(l.indicado_por));
-    return `Oi ${primeiro(l.nome)}, tudo bem? Aqui é da equipe do Jhonata! Quem me passou seu contato foi ${quem}, que treina com a gente e achou que você ia curtir treinar com acompanhamento de perto 💪\n\nPor ter vindo por indicação, você ganha R$ ${DESCONTO_INDICADO} de desconto pra começar. Posso te explicar como funciona a consultoria?`;
+    return `Oi ${primeiro(l.nome)}, tudo bem? Aqui é da equipe do Jhonata! Quem me passou seu contato foi ${quem}, que treina com a gente e achou que você ia curtir treinar com acompanhamento de perto 💪\n\nPor ter vindo por indicação, você ganha ${PCT_INDICADO}% de desconto pra começar. Posso te explicar como funciona a consultoria?`;
   }
   return `Oi ${primeiro(l.nome)}, tudo bem? Aqui é da equipe do Jhonata! Vi que você deixou seu contato no site${l.objetivo ? ` e que seu objetivo é ${l.objetivo.toLowerCase()}` : ''}. Posso te explicar como funciona a consultoria? 💪`;
 }
@@ -377,7 +377,7 @@ function mensagemContato(l) {
 function mensagemPedirIndicacao(a) {
   const cod = painel.vendedor ? painel.vendedor.codigo : '';
   const link = `${SITE}/?ind=${encodeURIComponent(a.codigo)}${cod ? `&vend=${encodeURIComponent(cod)}` : ''}`;
-  return `Oi ${primeiro(a.nome)}, tudo bem? Que bom ter você treinando com a gente! 💪\n\nTem alguém que você queria que treinasse junto? Amigo, namorado(a), parente, colega de trabalho...\n\n🎁 Funciona assim: se a pessoa fechar a consultoria, *você ganha R$ ${DESCONTO_INDICADOR} de desconto* na sua próxima renovação e *ela ganha R$ ${DESCONTO_INDICADO} de desconto* pra começar.\n\nÉ só me mandar o nome e o WhatsApp de quem você quer indicar, ou enviar pra pessoa o seu link de indicação:\n${link}\n\nQuanto mais gente você indicar, mais desconto você acumula! 🔥`;
+  return `Oi ${primeiro(a.nome)}, tudo bem? Que bom ter você treinando com a gente! 💪\n\nTem alguém que você queria que treinasse junto? Amigo, namorado(a), parente, colega de trabalho...\n\n🎁 Funciona assim: se a pessoa fechar a consultoria, *você ganha ${PCT_INDICADOR}% do valor que ela pagar* (no PIX ou como desconto na renovação, você escolhe no app) e *ela ganha ${PCT_INDICADO}% de desconto* pra começar.\n\nÉ só me mandar o nome e o WhatsApp de quem você quer indicar, ou enviar pra pessoa o seu link de indicação:\n${link}\n\nQuanto mais gente você indicar, mais você ganha! 🔥`;
 }
 
 function telaIndicacoes(L) {
@@ -409,7 +409,7 @@ function telaIndicacoes(L) {
   return `
     <div class="painel">
       <h2>🤝 Pedir indicação</h2>
-      <p class="desc">Quem fechou há pouco está empolgado: é a melhor hora de pedir indicação. Quem indica ganha <b>R$ ${DESCONTO_INDICADOR}</b> de desconto e quem é indicado ganha <b>R$ ${DESCONTO_INDICADO}</b>, quando fechar.</p>
+      <p class="desc">Quem fechou há pouco está empolgado: é a melhor hora de pedir indicação. Quem indica ganha <b>${PCT_INDICADOR}%</b> do que o amigo pagar (PIX ou desconto) e quem é indicado paga com <b>${PCT_INDICADO}% off</b>.</p>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:0"><input type="checkbox" id="chkTodosInd" style="width:auto" ${mostrarTodosIndicacao ? 'checked' : ''}> Mostrar todos os alunos ativos (não só os últimos 30 dias)</label>
       ${lista.length ? lista.join('') : '<div class="vazio">Ninguém fechou nos últimos 30 dias. Marque a opção acima para ver todos os alunos.</div>'}
     </div>

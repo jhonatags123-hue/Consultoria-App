@@ -1001,7 +1001,8 @@ async function sendAnamneseAppDirect() {
     fimDeSemana: isApenasTreinoMode ? "" : document.getElementById('anamFimDeSemana').value.trim(),
     apenasTreino: isApenasTreinoMode || tipoConsultoria.includes('TREINO'),
     vendedor: (new URLSearchParams(location.search).get('vend') || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 50),
-    indicado_por: (new URLSearchParams(location.search).get('ind') || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 50)
+    indicado_por: (new URLSearchParams(location.search).get('ind') || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 50),
+    cupom: typeof cupomIndicacaoAtual === 'function' ? cupomIndicacaoAtual() : ''
   };
 
   if (btn) {
@@ -1030,7 +1031,10 @@ async function sendAnamneseAppDirect() {
       }
 
       const telaFinal = document.getElementById('anamneseScreen');
-      telaFinal.innerHTML = renderizarCheckoutFinalPlano(tipoConsultoria);
+      // Com indicação válida o pagamento sai com desconto (cobrança própria no Asaas)
+      telaFinal.innerHTML = (result.indicacao && result.codigo && !isAmigosMode && !isDuplaMode && typeof htmlCheckoutIndicacao === 'function' && PLANOS[tipoConsultoria])
+        ? htmlCheckoutIndicacao(PLANOS[tipoConsultoria], result)
+        : renderizarCheckoutFinalPlano(tipoConsultoria);
       // Avisa ao servidor qual forma de pagamento o aluno escolheu (ajuda o vendedor a acompanhar)
       telaFinal.querySelectorAll('[data-forma]').forEach(a => a.addEventListener('click', () => {
         if (!result.codigo) return;

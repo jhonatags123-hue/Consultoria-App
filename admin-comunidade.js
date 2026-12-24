@@ -56,7 +56,7 @@
       <div class="ca-grid">
         <div class="ca-bloco"><h4>📸 Prints do Instagram para conferir ${d.prints.length ? `<span class="ca-n">${d.prints.length}</span>` : ''}</h4>${prints}</div>
         <div class="ca-bloco"><h4>🎁 Trocas de pontos</h4>${resgates}
-          <p class="ca-obs">O "R$ 20 off" já entra sozinho nos créditos de indicação do aluno.</p></div>
+          <p class="ca-obs">O "R$ 20 off" sai sozinho na próxima renovação do aluno pelo PIX do app.</p></div>
         <div class="ca-bloco"><h4>🏆 Ranking do mês</h4>${ranking}
           <form class="ca-pontos" onsubmit="comuAdmPontos(event)"><input id="caPtsCod" placeholder="@usuário" required><input id="caPtsVal" type="number" placeholder="pontos (ex.: 50 ou -20)" required><input id="caPtsMot" placeholder="motivo (opcional)"><button class="btn btn-soft sm">Dar pontos</button></form></div>
       </div>

@@ -451,5 +451,21 @@ document.querySelectorAll('[data-print]').forEach(b => b.addEventListener('click
 lb.addEventListener('click', () => lb.classList.remove('on'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
 </script>
+<script>
+/* Chegou pelo link de indicação (?ind=usuario): mostra a faixa do desconto */
+(function () {
+  const ind = new URLSearchParams(location.search).get('ind');
+  if (!ind) return;
+  fetch('https://' + 'consultoria-backend-kbqi.onrender.com/api/indicacao/cupom/' + encodeURIComponent(ind))
+    .then(r => r.json()).then(d => {
+      if (!d.valido) return;
+      const f = document.createElement('div');
+      f.className = 'faixa-ind';
+      f.textContent = '🎁 Indicação de ' + d.nome + ': ' + d.desconto_pct + '% de desconto no seu plano!';
+      document.body.prepend(f);
+    }).catch(() => {});
+})();
+</script>
+<style>.faixa-ind{position:sticky;top:0;z-index:50;background:linear-gradient(90deg,#b8902f,#e6bf55);color:#1a0b02;font:800 14px/1.3 Inter,sans-serif;text-align:center;padding:10px 14px}</style>
 </body>
 </html>

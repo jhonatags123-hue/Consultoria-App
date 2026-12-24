@@ -1024,13 +1024,14 @@
 
   function blocoIndicacoes(r) {
     const nomes = Object.fromEntries((r.alunos || []).map(a => [a.codigo, a.nome]));
-    const pend = (r.creditos || []).filter(c => c.status === 'pendente');
+    const pend = (r.creditos || []).filter(c => c.status === 'desconto'); // aluno escolheu desconto (o PIX do app já abate sozinho)
+    const escolhendo = (r.creditos || []).filter(c => c.status === 'pendente').length;
     const indicados = (r.leads || []).filter(l => l.indicado_por);
     const fecharam = (r.alunos || []).filter(a => a.indicado_por && !a.aguardando).length;
     return `<div class="central-bloco" style="margin-top:12px;">
       <div class="central-bloco-topo"><span>🤝 Indicações</span><b class="${pend.length ? 'tem' : ''}">${pend.length}</b></div>
-      <p class="central-desc">${indicados.length} contato${indicados.length !== 1 ? 's' : ''} indicado${indicados.length !== 1 ? 's' : ''} por alunos • ${fecharam} fecharam. Quem indica ganha R$ 20 e o indicado R$ 10 de desconto quando fecha.</p>
-      ${pend.length ? pend.map(c => `<div class="central-item"><div class="central-item-info"><b>${esc(nomes[c.aluno_codigo] || c.aluno_codigo)} — ${formatarReais(parseFloat(c.valor) || 0)} de desconto</b><small>${esc(c.motivo || '')} • ${new Date(c.criado_em).toLocaleDateString('pt-BR')}</small></div><div class="central-item-acoes"><button type="button" class="btn btn-soft sm" data-credito="${c.id}">✓ Desconto aplicado</button></div></div>`).join('') : '<div class="central-vazio">Nenhum desconto de indicação a aplicar.</div>'}
+      <p class="central-desc">${indicados.length} contato${indicados.length !== 1 ? 's' : ''} indicado${indicados.length !== 1 ? 's' : ''} por alunos • ${fecharam} fecharam. Quem indica ganha 15% do que o amigo pagar (PIX ou desconto, o aluno escolhe no app) e o indicado paga com 10% off.${escolhendo ? ` • ${escolhendo} prêmio${escolhendo > 1 ? 's' : ''} esperando o aluno escolher` : ''}</p>
+      ${pend.length ? pend.map(c => `<div class="central-item"><div class="central-item-info"><b>${esc(nomes[c.aluno_codigo] || c.aluno_codigo)} — ${formatarReais(parseFloat(c.valor) || 0)} de desconto</b><small>${esc(c.motivo || '')} • ${new Date(c.criado_em).toLocaleDateString('pt-BR')}</small></div><div class="central-item-acoes"><button type="button" class="btn btn-soft sm" data-credito="${c.id}">✓ Desconto aplicado</button></div></div>`).join('') + '<p class="central-desc">Renovação pelo PIX do app já sai com o desconto sozinha. Marque aqui só quando aplicar à mão (cartão, recorrente…).</p>' : '<div class="central-vazio">Nenhum desconto de indicação a aplicar.</div>'}
     </div>`;
   }
 
