@@ -116,7 +116,7 @@
         <div style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#f3f3f3; color:#111; font-family:system-ui, sans-serif;">
           <div style="font-size:10.5px; color:#666; margin-bottom:2px;">Prévia da notificação</div>
           <div style="display:flex; gap:8px; align-items:flex-start;">
-            <img src="minhafoto.jpg" alt="" style="width:34px; height:34px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="this.style.display='none'">
+            <img src="logo-192.png" alt="" style="width:34px; height:34px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="this.style.display='none'">
             <div style="min-width:0;"><b id="avPrevT" style="font-size:13px; display:block;">Título</b><span id="avPrevM" style="font-size:12.5px; color:#333; white-space:pre-wrap; word-break:break-word;">Mensagem</span></div>
           </div>
         </div>
