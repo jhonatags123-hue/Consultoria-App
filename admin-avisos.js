@@ -63,6 +63,8 @@
 
   /* ---------------- MODAL "📣 AVISOS" ---------------- */
   const MODELOS = [
+    { id: 'retro', nome: '🎄 Retrospectiva + 2027', titulo: '🎄 Seu 2026 chegou, {nome}!', msg: 'Preparei sua retrospectiva com os seus números do ano, as novidades do app pra 2027 e um presente de 50 pontos. Toca aqui pra abrir! 🎁', aba: 'novidades' },
+    { id: 'comu', nome: '🏆 Comunidade', titulo: '🏆 A Comunidade tá no ar!', msg: 'Poste seu treino, ganhe pontos nas missões e troque por prêmios: R$ 20 off, camiseta e até 1 mês grátis. Bora?', aba: 'comunidade' },
     { id: 'livre', nome: '✍️ Escrever do zero', titulo: '', msg: '', aba: '' },
     { id: 'feriado', nome: '📅 Feriado / folga', titulo: '📅 Aviso importante', msg: 'Nos dias de feriado as respostas podem demorar um pouco mais. Bons treinos!', aba: '' },
     { id: 'fotos', nome: '📸 Pedir fotos', titulo: '📸 Hora de atualizar as fotos', msg: 'Manda suas fotos de frente, costas e lado pela aba Feedback pra eu avaliar sua evolução!', aba: 'feedback' },
@@ -70,6 +72,26 @@
     { id: 'treino', nome: '🏋️ Treino novo', titulo: '🏋️ Treino novo liberado', msg: 'Seu treino novo já está no app. Dá uma olhada antes do próximo treino!', aba: 'treino' },
     { id: 'motiva', nome: '🔥 Motivação', titulo: '🔥 Bora pra cima!', msg: 'Constância vence tudo. Registra teu treino hoje e me conta como foi!', aba: 'treino' }
   ];
+
+  const TEXTO_WPP_RETRO = `🎄 *Feliz Natal, time!* 🎄
+
+2026 foi o ano em que vocês provaram que constância vence tudo. Cada treino registrado, cada foto, cada mensagem: eu vi tudo e tenho muito orgulho de vocês. 💪
+
+E pra 2027 eu preparei um app muito mais forte:
+
+🏆 *Comunidade* – poste seu treino, recorde e evolução, reaja e comente com a galera
+🎯 *Missões e pontos* – treinar 4x na semana, foto de evolução, comentar… tudo vale ponto
+🎁 *Prêmios* – troque os pontos por R$ 20 off, camiseta ou até *1 mês grátis*
+🤝 *Indique e ganhe 15%* – seu amigo entra com 10% off e você recebe no PIX ou como desconto
+📈 *Sua evolução* – veja quanto cada exercício subiu desde o começo
+📄 *Treino e dieta em PDF*
+
+🎁 *Surpresa:* abre o app agora. Tem uma *retrospectiva com os SEUS números de 2026* e um presente de *50 pontos* pra você começar a liga de janeiro na frente.
+
+👉 jhonataconsultoria.com.br/app.html?novidades=1
+
+2027 é o ano de vocês. Bora juntos! 🔥
+_Jhonata Cavalcante_`;
 
   function garantirModal() {
     let m = document.getElementById('modalAvisosPush');
@@ -103,14 +125,14 @@
           ${MODELOS.map(md => `<button type="button" data-modelo="${md.id}" style="padding:5px 9px; font-size:11.5px; border-radius:999px; cursor:pointer; background:transparent; color:var(--text, #fff); border:1px solid var(--border);">${md.nome}</button>`).join('')}
         </div>
         <label style="display:grid; gap:4px; font-size:12px; color:var(--muted); font-weight:700; margin-top:8px;">Título (aparece em negrito)
-          <input id="avTitulo" maxlength="80" placeholder="Ex.: 📅 Aviso importante" style="background:var(--card, #1a0a0d); color:var(--text, #fff); border:1px solid var(--border); border-radius:8px; padding:8px;">
+          <input id="avTitulo" maxlength="80" placeholder="Ex.: 📅 Aviso importante (use {nome} pro primeiro nome)" style="background:var(--card, #1a0a0d); color:var(--text, #fff); border:1px solid var(--border); border-radius:8px; padding:8px;">
         </label>
         <label style="display:grid; gap:4px; font-size:12px; color:var(--muted); font-weight:700; margin-top:8px;">Mensagem <span id="avConta" style="font-weight:400;">0/240</span>
           <textarea id="avMsg" maxlength="240" rows="3" placeholder="O que o aluno vai ler na notificação" style="background:var(--card, #1a0a0d); color:var(--text, #fff); border:1px solid var(--border); border-radius:8px; padding:8px; resize:vertical;"></textarea>
         </label>
         <label style="display:grid; gap:4px; font-size:12px; color:var(--muted); font-weight:700; margin-top:8px;">Ao tocar, abre
           <select id="avAba" style="background:var(--card, #1a0a0d); color:var(--text, #fff); border:1px solid var(--border); border-radius:8px; padding:8px;">
-            <option value="">O app (tela inicial)</option><option value="treino">Aba Treino</option><option value="dieta">Aba Dieta</option><option value="feedback">Aba Feedback</option><option value="plano">Vencimento do plano</option>
+            <option value="">O app (tela inicial)</option><option value="treino">Aba Treino</option><option value="dieta">Aba Dieta</option><option value="feedback">Aba Feedback</option><option value="plano">Vencimento do plano</option><option value="novidades">🎄 Retrospectiva 2026 + novidades</option><option value="comunidade">🏆 Comunidade</option><option value="indique">🎁 Indique e ganhe</option>
           </select>
         </label>
         <div style="margin-top:12px; padding:10px 12px; border-radius:12px; background:#f3f3f3; color:#111; font-family:system-ui, sans-serif;">
@@ -119,6 +141,10 @@
             <img src="logo-192.png" alt="" style="width:34px; height:34px; border-radius:8px; object-fit:cover; flex-shrink:0;" onerror="this.style.display='none'">
             <div style="min-width:0;"><b id="avPrevT" style="font-size:13px; display:block;">Título</b><span id="avPrevM" style="font-size:12.5px; color:#333; white-space:pre-wrap; word-break:break-word;">Mensagem</span></div>
           </div>
+        </div>
+        <div id="avWppBox" class="hidden" style="margin-top:10px; padding:10px; border:1px dashed var(--gold); border-radius:10px;">
+          <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">💬 Texto completo pro WhatsApp (lista de transmissão, grupo ou status):</div>
+          <button type="button" id="avWppCopiar" class="btn btn-soft sm" style="width:100%;">📋 Copiar mensagem do WhatsApp</button>
         </div>
         <button type="button" id="avEnviar" class="btn-login" style="margin-top:14px; width:100%; padding:12px; border:none; border-radius:8px; font-size:14px; background:var(--gold); color:#000; font-weight:800; cursor:pointer;">📣 Enviar aviso</button>
       </div>`;
@@ -134,7 +160,12 @@
       const md = MODELOS.find(x => x.id === b.dataset.modelo);
       $('avTitulo').value = md.titulo; $('avMsg').value = md.msg; $('avAba').value = md.aba;
       prev(); (md.titulo ? $('avMsg') : $('avTitulo')).focus();
+      $('avWppBox').classList.toggle('hidden', md.id !== 'retro');
     }));
+    $('avWppCopiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(TEXTO_WPP_RETRO); showToast('Mensagem copiada! É só colar no WhatsApp.', 'success'); }
+      catch (e) { prompt('Copie a mensagem:', TEXTO_WPP_RETRO); }
+    };
     m.querySelector('[data-fechar]').onclick = () => m.classList.add('hidden');
     $('avEnviar').onclick = async () => {
       const dest = $('avDest').value;
