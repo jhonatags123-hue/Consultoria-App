@@ -295,6 +295,7 @@
       <button type="button" class="gestao-btn" data-gestao="central">🏠 Central da Semana</button>
       <button type="button" class="gestao-btn" data-gestao="vendas" id="gBtnVendas">💼 Vendas & Vendedor</button>
       <button type="button" class="gestao-btn" data-gestao="horaAula">🕐 Horas-aula</button>
+      <button type="button" class="gestao-btn" data-gestao="comunidade" id="gBtnComunidade">🏆 Comunidade</button>
       <button type="button" class="gestao-btn" data-gestao="financeiro">💰 Caixa Financeiro</button>
       <button type="button" class="gestao-btn" data-gestao="contasLucros">💳 Contas & Lucros</button>
       <button type="button" class="gestao-btn gestao-alunos" id="gBtnAlunos">👤 Voltar ao aluno</button>`;

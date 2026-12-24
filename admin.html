@@ -7,6 +7,7 @@
   
   <!-- CSS e Fontes -->
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="admin-comunidade.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet">
@@ -554,6 +555,12 @@
           </div>
         </section>
 
+        <!-- ABA: COMUNIDADE DOS ALUNOS -->
+        <section id="secComunidade" class="tab-section hidden panel-card">
+          <div class="panel-title">🏆 Comunidade dos Alunos <button class="btn btn-soft sm" style="margin-left:auto" onclick="abrirComunidadeAdmin()">🔄 Atualizar</button></div>
+          <div id="comuAdminCorpo"></div>
+        </section>
+
         <!-- ABA: REPOSITÓRIO DE GIFS DE EXERCÍCIOS -->
         <section id="secGifs" class="tab-section hidden panel-card">
           <div class="panel-title">📹 Repositório de GIFs de Execução</div>
@@ -644,6 +651,7 @@
   <!-- SCRIPT DA GESTÃO FINANCEIRA EXCLUSIVA & CONTAS PESSOAIS -->
   <script src="admin2.js"></script>
   <script src="admin-pdf.js"></script>
+  <script src="admin-comunidade.js"></script>
 
   <!-- CORREÇÃO DA CÓPIA DE LINKS E NAVEGAÇÃO -->
   <script>
