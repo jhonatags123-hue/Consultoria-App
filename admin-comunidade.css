@@ -1,0 +1,18 @@
+.ca-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:14px}
+.ca-bloco{background:rgba(0,0,0,.25);border:1px solid var(--border);border-radius:14px;padding:14px}
+.ca-bloco h4{margin:0 0 10px;color:var(--gold);font-size:14px;display:flex;align-items:center;gap:8px}
+.ca-n{background:#e0344f;color:#fff;border-radius:999px;font-size:11px;padding:2px 8px}
+.ca-obs{font-size:12px;color:var(--muted);margin:8px 0}
+.ca-print{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}.ca-print:last-child{border:0}
+.ca-print img{width:80px;height:110px;object-fit:cover;border-radius:8px;cursor:zoom-in}.ca-print small{display:block;color:var(--muted)}
+.ca-bts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ca-linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px}.ca-linha:last-child{border:0}.ca-linha small{color:var(--muted)}
+.ca-ok{color:#4ade80;font-weight:700;font-size:12px;white-space:nowrap}
+.ca-pontos{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ca-pontos input{flex:1;min-width:90px;background:#0b0507;border:1px solid var(--border);color:#fff;border-radius:8px;padding:7px}
+.ca-post{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}.ca-post.oculto{opacity:.45}
+.ca-thumb{width:96px;height:120px;flex:0 0 96px;border-radius:10px;background:#1b0a0e center/cover no-repeat;display:grid;place-items:center;font-size:30px}
+.ca-pi{flex:1;font-size:13px}.ca-pi small{color:var(--muted)}.ca-pt{margin-top:4px;white-space:pre-wrap}
+.ca-tag{display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--muted)}.ca-tag.ok{color:#4ade80}
+.ca-modal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99999;display:grid;place-items:center;padding:16px}
+.ca-modal-box{background:#140609;border:1px solid var(--gold);border-radius:16px;padding:14px;max-width:440px;width:100%;max-height:96vh;overflow:auto}
+.ca-modal-box img{width:100%;border-radius:10px;display:block}
