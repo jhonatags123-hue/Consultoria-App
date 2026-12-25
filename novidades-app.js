@@ -47,11 +47,16 @@
     return { nome, diasTreino: dias.size, minutos, melhor, meses, mensagens: parseInt(c.aluno, 10) || 0, fotos: parseInt(c.fotos, 10) || 0, exercicios: Object.keys(hc).length };
   }
 
+  // Até 25/12 "Feliz Natal", até 31/12 "Boas festas", em janeiro "Feliz 2027"
+  const hojeBR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  const saudacao = () => { const h = hojeBR(); return h <= '2026-12-25' ? 'Feliz Natal' : h <= '2026-12-31' ? 'Boas festas' : 'Feliz 2027'; };
+  const saudacaoEmoji = () => { const h = hojeBR(); return h <= '2026-12-25' ? '🎄' : h <= '2026-12-31' ? '✨' : '🎆'; };
+
   /* ---------- Slides ---------- */
   function montar() {
     const s = stats, L = [];
     L.push({ cls: 'nv-natal', html: `<img class="nv-logo" src="logo-avatar.jpg" alt="">
-      <div class="nv-k">RETROSPECTIVA ${ANO}</div><h1>Feliz Natal,<br>${esc(s.nome)}! 🎄</h1>
+      <div class="nv-k">RETROSPECTIVA ${ANO}</div><h1>${saudacao()},<br>${esc(s.nome)}! ${saudacaoEmoji()}</h1>
       <p>Preparei uma surpresa pra você: o seu ${ANO} na consultoria, tudo que mudou no app e um <b>presente</b> no final.</p>
       <div class="nv-dica">Toque pra avançar ›</div>` });
     const nums = [
@@ -80,7 +85,7 @@
       <p class="nv-pe">Postou no Instagram e me marcou? +20 pontos. 📸</p>` });
     L.push({ cls: 'nv-2027', html: `<div class="nv-k">2027</div><h2>Um recado meu pra você</h2>
       <div class="nv-carta">${TEXTOS.mensagem2027.map(p => `<p>${esc(p)}</p>`).join('')}<div class="nv-ass"><img src="logo-avatar.jpg" alt=""><b>${esc(TEXTOS.assinatura)}</b></div></div>` });
-    L.push({ cls: 'nv-fim', html: `<div class="nv-presente">🎁</div><div class="nv-k">PRESENTE DE FIM DE ANO</div>
+    L.push({ cls: 'nv-fim', html: `<div class="nv-presente">🎁</div><div class="nv-k">PRESENTE DE ANO NOVO</div>
       <h2>50 pontos pra você começar na frente</h2><p>Resgate agora e já entre na Comunidade com pontos na conta.</p>
       <button type="button" class="nv-bt ouro" onclick="novidadesResgatar(this)">🎁 Resgatar meus 50 pontos</button>
       <button type="button" class="nv-bt" onclick="novidadesCompartilhar(this)">📸 Postar meu ${ANO} no Instagram</button>

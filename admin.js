@@ -728,7 +728,7 @@ function calcularDiasRestantes(dataExpiracaoStr, diaVencimentoFallback = 7, isen
    NAVEGAÇÃO E AUTENTICAÇÃO
 ------------------------------------------------------------- */
 function switchTab(tab) {
-  const ids = ['secFinanceiro', 'secContasLucros', 'secResumo', 'secAnamnese', 'secFeedbackAdmin', 'secTreino', 'secDieta', 'secCorrida', 'secErgogenicos', 'secCadastro', 'secNovo', 'secChatAdmin', 'secGifs', 'secComunidade'];
+  const ids = ['secFinanceiro', 'secContasLucros', 'secResumo', 'secAnamnese', 'secFeedbackAdmin', 'secTreino', 'secDieta', 'secCorrida', 'secErgogenicos', 'secCadastro', 'secNovo', 'secChatAdmin', 'secGifs', 'secComunidade', 'secMetas'];
   ids.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
@@ -802,6 +802,10 @@ function switchTab(tab) {
     const el = document.getElementById('secComunidade');
     if (el) el.classList.remove('hidden');
     if (typeof carregarComunidadeAdmin === 'function') carregarComunidadeAdmin();
+  } else if (tab === 'metas') {
+    const el = document.getElementById('secMetas');
+    if (el) el.classList.remove('hidden');
+    if (typeof carregarMetasAdmin === 'function') carregarMetasAdmin();
   }
 }
 
