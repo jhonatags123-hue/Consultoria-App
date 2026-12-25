@@ -282,7 +282,7 @@
   }
 
   /* ---------------- BARRA DE GESTÃO (separada da área dos alunos) ---------------- */
-  const ABAS_GESTAO = ['central', 'vendas', 'horaAula', 'financeiro', 'contasLucros'];
+  const ABAS_GESTAO = ['central', 'vendas', 'horaAula', 'financeiro', 'contasLucros', 'metas'];
   function garantirBarraGestao() {
     if (document.getElementById('barraGestao')) return;
     const layout = document.querySelector('.admin-layout');
@@ -296,6 +296,7 @@
       <button type="button" class="gestao-btn" data-gestao="vendas" id="gBtnVendas">💼 Vendas & Vendedor</button>
       <button type="button" class="gestao-btn" data-gestao="horaAula">🕐 Horas-aula</button>
       <button type="button" class="gestao-btn" data-gestao="comunidade" id="gBtnComunidade">🏆 Comunidade</button>
+      <button type="button" class="gestao-btn" data-gestao="metas" id="gBtnMetas">🎯 Metas 2027</button>
       <button type="button" class="gestao-btn" data-gestao="financeiro">💰 Caixa Financeiro</button>
       <button type="button" class="gestao-btn" data-gestao="contasLucros">💳 Contas & Lucros</button>
       <button type="button" class="gestao-btn gestao-alunos" id="gBtnAlunos">👤 Voltar ao aluno</button>`;
