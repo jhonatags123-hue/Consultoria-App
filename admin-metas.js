@@ -49,7 +49,7 @@
   let dados = null, salvando = null, aberto = null;
 
   function vazio() {
-    const d = { frase: '', palavra: '' };
+    const d = { frase: '', palavra: '', habitos: [] };
     NIVEIS.forEach(n => { d[n.id] = Array.from({ length: POR_NIVEL }, () => ({})); });
     return d;
   }
@@ -57,6 +57,7 @@
     const base = vazio();
     if (!d) return base;
     base.frase = d.frase || ''; base.palavra = d.palavra || '';
+    base.habitos = Array.isArray(d.habitos) ? d.habitos.map(h => Object.assign({ dias: [] }, h)) : [];
     NIVEIS.forEach(n => { const l = Array.isArray(d[n.id]) ? d[n.id] : []; for (let i = 0; i < POR_NIVEL; i++) base[n.id][i] = l[i] || {}; });
     return base;
   }
@@ -134,6 +135,7 @@
           <input id="mtFrase" class="mt-frase" maxlength="200" placeholder="Minha frase pro ano (ex.: “Em 2027 eu não negocio comigo mesmo.”)" value="${esc(dados.frase)}">
           <div class="mt-chips">
             <span>✅ <b>${r.feitas}</b> de ${r.total} metas concluídas</span>
+            ${dados.habitos.length ? `<span>🔁 hábitos essa semana: <b>${semanaGeral()}%</b></span>` : ''}
             <span>📅 ${ano < 1 ? `faltam ${Math.ceil((new Date(ANO, 0, 1) - Date.now()) / 864e5)} dias pra ${ANO}` : `${ano}% do ano já passou`}</span>
             ${NIVEIS.map(n => `<span title="${n.nome}: concluídas de escritas">${n.icone} ${r.niveis[n.id].feitas} de ${r.niveis[n.id].total} feitas</span>`).join('')}
           </div>
@@ -153,6 +155,7 @@
         </ul>
         <p>Comece pelas 5 principais. Menos é mais: quem tenta tudo ao mesmo tempo não termina nada.</p>
       </details>
+      ${habitosHtml()}
       ${NIVEIS.map(n => nivelHtml(n)).join('')}`;
     ligar();
   }
@@ -196,12 +199,137 @@
     </div>`;
   }
 
+  /* ---------- 🔁 HÁBITOS ---------- */
+  const SUGESTOES = [
+    ['🏋️', 'Treinar', 5], ['💧', 'Beber 3 litros de água', 7], ['😴', 'Dormir 7 horas ou mais', 7], ['🥗', 'Comer dentro da dieta', 6],
+    ['📖', 'Ler 10 páginas', 7], ['📱', 'Postar conteúdo', 5], ['🌅', 'Acordar sem pegar o celular', 7], ['💰', 'Anotar os gastos do dia', 7],
+    ['🙏', 'Escrever 3 gratidões', 7], ['🚶', '10 mil passos', 5], ['📞', 'Chamar 1 aluno pra conversar', 5], ['🧘', '10 min de silêncio/oração', 7]
+  ];
+  const DSEM = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const hojeD = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; };
+  const soma = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const segunda = d => soma(d, -((d.getDay() + 6) % 7));
+  let habAberto = null;
+
+  function semanaDe(h, ini) { const set = new Set(h.dias); let n = 0; for (let i = 0; i < 7; i++) if (set.has(iso(soma(ini, i)))) n++; return n; }
+  function sequencia(h) {
+    const set = new Set(h.dias), hoje = hojeD();
+    if (parseInt(h.vezes, 10) >= 7) {
+      // dias seguidos (conta até ontem se hoje ainda não marcou)
+      let d = set.has(iso(hoje)) ? hoje : soma(hoje, -1), n = 0;
+      while (set.has(iso(d))) { n++; d = soma(d, -1); }
+      return { n, txt: n ? `🔥 ${n} dia${n > 1 ? 's' : ''} seguido${n > 1 ? 's' : ''}` : '' };
+    }
+    // semanas seguidas batendo a meta (a semana atual conta se já bateu)
+    let ini = segunda(hoje), n = 0;
+    if (semanaDe(h, ini) < h.vezes) ini = soma(ini, -7);
+    while (semanaDe(h, ini) >= h.vezes) { n++; ini = soma(ini, -7); }
+    return { n, txt: n ? `🔥 ${n} semana${n > 1 ? 's' : ''} batendo a meta` : '' };
+  }
+  function pctMes(h) {
+    const hoje = hojeD(), ini = new Date(hoje.getFullYear(), hoje.getMonth(), 1, 12);
+    const diasPassados = hoje.getDate(), set = new Set(h.dias);
+    let feitos = 0; for (let i = 0; i < diasPassados; i++) if (set.has(iso(soma(ini, i)))) feitos++;
+    const esperado = Math.max(1, Math.round(diasPassados * h.vezes / 7));
+    return Math.min(100, Math.round(feitos / esperado * 100));
+  }
+  function semanaGeral() {
+    if (!dados.habitos.length) return 0;
+    const ini = segunda(hojeD());
+    const t = dados.habitos.reduce((a, h) => a + Math.min(1, semanaDe(h, ini) / (h.vezes || 7)), 0);
+    return Math.round(t / dados.habitos.length * 100);
+  }
+  function mapa(h) {
+    // últimas 12 semanas, coluna = semana (seg→dom)
+    const set = new Set(h.dias), hoje = hojeD(), ini = soma(segunda(hoje), -77);
+    let cols = '';
+    for (let w = 0; w < 12; w++) {
+      let c = '';
+      for (let d = 0; d < 7; d++) { const dia = soma(ini, w * 7 + d); const fut = dia > hoje; c += `<i class="${set.has(iso(dia)) ? 'on' : ''} ${fut ? 'fut' : ''}" title="${dia.toLocaleDateString('pt-BR')}"></i>`; }
+      cols += `<div>${c}</div>`;
+    }
+    return `<div class="hb-mapa">${cols}</div>`;
+  }
+
+  function habitosHtml() {
+    const ini = segunda(hojeD()), hoje = iso(hojeD());
+    const usados = new Set(dados.habitos.map(h => h.nome.toLowerCase()));
+    return `<section class="mt-nivel habito">
+      <div class="mt-nivel-topo"><span class="mt-nivel-ic">🔁</span><div><h3>Hábitos pra manter e melhorar</h3><p>As metas dizem aonde ir; os hábitos é que te levam até lá. Marque todo dia: o que é medido melhora.</p></div></div>
+      <div class="hb-cab"><span></span><span class="hb-dias-cab">${DSEM.map((l, i) => `<b class="${iso(soma(ini, i)) === hoje ? 'hoje' : ''}">${l}<small>${soma(ini, i).getDate()}</small></b>`).join('')}</span><span></span></div>
+      ${dados.habitos.map((h, k) => {
+        const feitos = semanaDe(h, ini), seq = sequencia(h), ab = habAberto === k;
+        return `<div class="hb-item ${ab ? 'aberto' : ''}" data-h="${k}">
+          <div class="hb-linha">
+            <div class="hb-nome"><span class="hb-ic">${esc(h.icone || '✅')}</span><div><b>${esc(h.nome)}</b><small>${h.vezes >= 7 ? 'todo dia' : `${h.vezes}x por semana`} • essa semana ${feitos}/${h.vezes}${seq.txt ? ` • <em>${seq.txt}</em>` : ''}</small></div></div>
+            <div class="hb-dias">${DSEM.map((_, i) => { const d = soma(ini, i), id = iso(d), fut = id > hoje; return `<button type="button" class="hb-dia ${h.dias.includes(id) ? 'on' : ''} ${id === hoje ? 'hoje' : ''}" data-dia="${id}" ${fut ? 'disabled' : ''} title="${d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })}">${h.dias.includes(id) ? '✓' : `<span>${DSEM[i]}</span>`}</button>`; }).join('')}</div>
+            <button type="button" class="mt-abrir" data-hacao="abrir">${ab ? '▴' : '▾'}</button>
+          </div>
+          <div class="mt-barra"><i style="width:${Math.min(100, Math.round(feitos / h.vezes * 100))}%"></i></div>
+          ${ab ? `<div class="hb-det">
+            <div class="hb-det-l">${mapa(h)}<small>Últimas 12 semanas • esse mês: <b>${pctMes(h)}%</b> da meta</small></div>
+            <div class="hb-det-r">
+              <label>Nome<input data-hcampo="nome" maxlength="80" value="${esc(h.nome)}"></label>
+              <div class="hb-2"><label>Ícone<input data-hcampo="icone" maxlength="4" value="${esc(h.icone)}"></label>
+              <label>Meta<select data-hcampo="vezes">${[7, 6, 5, 4, 3, 2, 1].map(v => `<option value="${v}" ${+h.vezes === v ? 'selected' : ''}>${v === 7 ? 'Todo dia' : `${v}x por semana`}</option>`).join('')}</select></label></div>
+              <label>Por que esse hábito<input data-hcampo="porque" maxlength="200" value="${esc(h.porque)}" placeholder="ex.: energia pra atender bem os alunos"></label>
+              <button type="button" class="btn btn-soft sm" data-hacao="apagar">🗑️ Apagar hábito</button>
+            </div></div>` : ''}
+        </div>`;
+      }).join('') || '<div class="hb-vazio">Nenhum hábito ainda. Escolha abaixo ou escreva o seu 👇</div>'}
+      ${dados.habitos.length < 15 ? `<div class="hb-novo">
+        <input id="hbIcone" maxlength="4" placeholder="✅" class="hb-novo-ic">
+        <input id="hbNome" maxlength="80" placeholder="Novo hábito (ex.: Beber 3 litros de água)">
+        <select id="hbVezes">${[7, 6, 5, 4, 3, 2, 1].map(v => `<option value="${v}">${v === 7 ? 'Todo dia' : `${v}x/semana`}</option>`).join('')}</select>
+        <button type="button" class="btn btn-soft sm" id="hbAdd">+ Adicionar</button>
+      </div>
+      <div class="hb-sug">${SUGESTOES.filter(x => !usados.has(x[1].toLowerCase())).map((x, i) => `<button type="button" data-sug="${SUGESTOES.indexOf(x)}">${x[0]} ${esc(x[1])}</button>`).join('')}</div>` : ''}
+    </section>`;
+  }
+
+  function ligarHabitos() {
+    const corpo = $('metasCorpo');
+    const add = (icone, nome, vezes) => {
+      nome = String(nome || '').trim(); if (!nome) return;
+      dados.habitos.push({ icone: icone || '✅', nome, vezes: parseInt(vezes, 10) || 7, porque: '', dias: [] });
+      salvarDepois(true); render();
+    };
+    if ($('hbAdd')) {
+      $('hbAdd').onclick = () => add($('hbIcone').value.trim(), $('hbNome').value, $('hbVezes').value);
+      $('hbNome').onkeydown = e => { if (e.key === 'Enter') $('hbAdd').click(); };
+    }
+    corpo.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { const x = SUGESTOES[+b.dataset.sug]; add(x[0], x[1], x[2]); });
+    corpo.querySelectorAll('.hb-item').forEach(el => {
+      const k = +el.dataset.h, h = dados.habitos[k];
+      el.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => {
+        const d = b.dataset.dia, i = h.dias.indexOf(d);
+        if (i >= 0) h.dias.splice(i, 1); else { h.dias.push(d); h.dias.sort(); }
+        salvarDepois(); render();
+        if (i < 0 && semanaDe(h, segunda(hojeD())) === +h.vezes && typeof showToast === 'function') showToast(`🔥 Meta da semana batida: ${h.nome}!`, 'success');
+      });
+      el.querySelectorAll('[data-hacao]').forEach(b => b.onclick = () => {
+        if (b.dataset.hacao === 'abrir') { habAberto = habAberto === k ? null : k; render(); return; }
+        if (b.dataset.hacao === 'apagar' && confirm(`Apagar o hábito "${h.nome}" e o histórico dele?`)) { dados.habitos.splice(k, 1); habAberto = null; salvarDepois(true); render(); }
+      });
+      el.querySelectorAll('[data-hcampo]').forEach(inp => inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+        const c = inp.dataset.hcampo;
+        h[c] = c === 'vezes' ? parseInt(inp.value, 10) : inp.value;
+        salvarDepois();
+        if (c === 'vezes') render();
+      }));
+      // nome/ícone: atualiza o título ao sair do campo
+      el.querySelectorAll('[data-hcampo=nome],[data-hcampo=icone]').forEach(inp => inp.addEventListener('change', () => { if (!h.nome.trim()) h.nome = 'Hábito'; render(); }));
+    });
+  }
+
   function metaPor(k) { const [n, i] = k.split(':'); return { nivel: NIVEIS.find(x => x.id === n), lista: dados[n], i: parseInt(i, 10) }; }
 
   function ligar() {
     const corpo = $('metasCorpo');
     $('mtPalavra').oninput = e => { dados.palavra = e.target.value; salvarDepois(); };
     $('mtFrase').oninput = e => { dados.frase = e.target.value; salvarDepois(); };
+    ligarHabitos();
     corpo.querySelectorAll('.mt-meta').forEach(el => {
       const { nivel, lista, i } = metaPor(el.dataset.k);
       el.querySelectorAll('[data-campo]').forEach(inp => {
@@ -311,6 +439,7 @@
       };
       bloco('🥇 PRINCIPAIS', dados.principais, '#dcaa3a', 40);
       bloco('🥈 SECUNDÁRIAS', dados.secundarias, '#d8d8d8', 32);
+      bloco('🔁 HÁBITOS', dados.habitos.map(h => ({ titulo: `${h.nome} • ${h.vezes >= 7 ? 'todo dia' : h.vezes + 'x/semana'}` })), '#7fe0a5', 30);
       bloco('🌌 SONHOS GRANDES', dados.sonhos, '#b9a3ff', 30);
       g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '600 28px Inter, Arial'; g.fillText('Jhonata Cavalcante • Metas ' + ANO, W / 2, H - 80);
       const blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
